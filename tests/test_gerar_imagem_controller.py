@@ -2,10 +2,11 @@
 
 import asyncio
 
-from fakes import FakeLLM
+from fakes import FakeLLM, FakeServices
 
 from api.llm_client import LLMError
 from modules.gerar_imagem.controller import ImageGenController
+from stt.dictation import VoiceDictation
 from ui import images
 
 
@@ -61,3 +62,32 @@ async def test_resultado_depois_de_fechar_e_ignorado():
     llm.gate.set()
     await asyncio.gather(*tasks)
     assert c.image == "" and images.stored() == 0
+
+
+async def test_ditado_por_voz_anexa_ao_texto_e_reflete_o_estado():
+    services = FakeServices()
+    tasks = []
+
+    def spawn(coro):
+        tasks.append(asyncio.get_running_loop().create_task(coro))
+
+    c = ImageGenController("Gerar", lambda: None, FakeLLM(), spawn)
+    dictation = VoiceDictation(services, spawn, c.dictated, c.dictation_state)
+    c.attach_dictation(dictation)
+    dictation.open()
+
+    assert c.promptText == "" and c.micLabel == "🎤 Falar" and c.micEnabled
+
+    c.setPromptText("um gato")
+    c.toggleMic()
+    assert c.recording and c.micLabel == "■ Parar" and c.micKind == "danger"
+
+    c.toggleMic()
+    assert c.transcribing and not c.micEnabled
+    await asyncio.gather(*tasks)
+
+    assert c.promptText == "um gato quanto é dois mais dois"
+    assert not c.recording and not c.transcribing and c.micLabel == "🎤 Falar"
+    await dictation.close()
+    assert services.recorders[0].closed == 1
+    c.close()

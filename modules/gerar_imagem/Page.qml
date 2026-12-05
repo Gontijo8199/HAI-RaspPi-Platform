@@ -47,21 +47,38 @@ Item {
                     font.bold: true
                     color: theme.text
                 }
-                TextArea {
-                    id: prompt
-                    objectName: "promptField"
+                RowLayout {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 150
-                    wrapMode: TextArea.Wrap
-                    font.pixelSize: theme.body
-                    color: theme.text
-                    placeholderText: "Ex.: um gato astronauta andando de patinete na lua"
-                    placeholderTextColor: theme.hint
-                    background: Rectangle {
-                        color: theme.card
-                        radius: 10
-                        border.width: prompt.activeFocus ? 2 : 1
-                        border.color: prompt.activeFocus ? theme.blue : theme.border
+                    spacing: 8
+
+                    TextArea {
+                        id: prompt
+                        objectName: "promptField"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 150
+                        wrapMode: TextArea.Wrap
+                        font.pixelSize: theme.body
+                        color: theme.text
+                        text: page.controller ? page.controller.promptText : ""
+                        placeholderText: "Ex.: um gato astronauta andando de patinete na lua"
+                        placeholderTextColor: theme.hint
+                        onTextChanged: if (page.controller) page.controller.setPromptText(text)
+                        background: Rectangle {
+                            color: theme.card
+                            radius: 10
+                            border.width: prompt.activeFocus ? 2 : 1
+                            border.color: prompt.activeFocus ? theme.blue : theme.border
+                        }
+                    }
+                    HaiButton {
+                        objectName: "micButton"
+                        Layout.alignment: Qt.AlignBottom
+                        text: page.controller ? page.controller.micLabel : "🎤 Falar"
+                        kind: page.controller ? page.controller.micKind : "secondary"
+                        enabled: page.controller && page.controller.micEnabled
+                        Accessible.name: page.controller && page.controller.recording
+                                        ? "Parar gravação" : "Ditado por voz"
+                        onClicked: page.controller.toggleMic()
                     }
                 }
                 HaiButton {

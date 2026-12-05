@@ -2,6 +2,7 @@
 Estado e ações da tela "Gerar imagem" (Page.qml só lê e chama isto).
 
 A imagem gerada fica só na memória (ui.images) e some na saída do módulo.
+O ditado por voz é opcional: sem ele a tela funciona só com texto.
 """
 
 from __future__ import annotations
@@ -21,7 +22,12 @@ class ImageGenController(QObject):
     changed = Signal()
 
     def __init__(
-        self, title: str, go_back: Callable[[], None], llm, spawn: Callable[[Coroutine], None]
+        self,
+        title: str,
+        go_back: Callable[[], None],
+        llm,
+        spawn: Callable[[Coroutine], None],
+        dictation=None,
     ):
         super().__init__()
         self._title = title
@@ -34,7 +40,12 @@ class ImageGenController(QObject):
         self._error = False
         self._busy = False
         self._image = ""
+        self._prompt = ""
+        self._dictation = None
+        self._recording = False
+        self._transcribing = False
         self._closed = False
+        self.attach_dictation(dictation)
 
     # ------------------------------------------------------------------ estado
 
@@ -53,13 +64,78 @@ class ImageGenController(QObject):
     def _get_image(self) -> str:
         return self._image
 
+    def _get_prompt(self) -> str:
+        return self._prompt
+
+    def _get_mic_label(self) -> str:
+        if self._recording:
+            return "■ Parar"
+        if self._transcribing:
+            return "Transcrevendo…"
+        if self._dictation is not None and not self._dictation.available:
+            return "Voz indisponível"
+        return "🎤 Falar"
+
+    def _get_mic_kind(self) -> str:
+        return "danger" if self._recording else "secondary"
+
+    def _get_mic_enabled(self) -> bool:
+        return (
+            not self._closed
+            and not self._transcribing
+            and self._dictation is not None
+            and self._dictation.available
+        )
+
+    def _get_recording(self) -> bool:
+        return self._recording
+
+    def _get_transcribing(self) -> bool:
+        return self._transcribing
+
     title = Property(str, _get_title, constant=True)
     status = Property(str, _get_status, notify=changed)
     error = Property(bool, _get_error, notify=changed)
     busy = Property(bool, _get_busy, notify=changed)
     image = Property(str, _get_image, notify=changed)
+    promptText = Property(str, _get_prompt, notify=changed)
+    micLabel = Property(str, _get_mic_label, notify=changed)
+    micKind = Property(str, _get_mic_kind, notify=changed)
+    micEnabled = Property(bool, _get_mic_enabled, notify=changed)
+    recording = Property(bool, _get_recording, notify=changed)
+    transcribing = Property(bool, _get_transcribing, notify=changed)
 
     # ------------------------------------------------------------------ ações
+
+    @Slot(str)
+    def setPromptText(self, text: str) -> None:  # noqa: N802
+        if not self._closed and text != self._prompt:
+            self._prompt = text
+            self.changed.emit()
+
+    @Slot()
+    def toggleMic(self) -> None:  # noqa: N802
+        if self._get_mic_enabled():
+            self._dictation.toggle()
+
+    def attach_dictation(self, dictation) -> None:
+        self._dictation = dictation
+        self.changed.emit()
+
+    def dictated(self, text: str) -> None:
+        if not self._closed and text.strip():
+            self._prompt = f"{self._prompt} {text.strip()}".strip()
+            self.changed.emit()
+
+    def dictation_state(self, recording: bool, transcribing: bool, label: str) -> None:
+        if self._closed:
+            return
+        self._recording = recording
+        self._transcribing = transcribing
+        if label and not recording and not transcribing:
+            self._show(label, error=True)
+        else:
+            self.changed.emit()
 
     @Slot(str)
     def generate(self, prompt: str) -> None:

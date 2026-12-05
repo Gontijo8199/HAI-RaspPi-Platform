@@ -382,6 +382,9 @@ Item {
                         text: page.controller.recording
                               ? page.controller.micLabel + " " + page.clock(page.now - page.controller.recordingStartedAt)
                               : page.controller.micLabel
+                        Accessible.name: page.controller.recording
+                                        ? "Parar gravação de voz"
+                                        : "Falar por voz com o microfone"
                         // Toque alterna; segurar e soltar também funciona (controller).
                         onPressed: page.controller.micPressed(editor.cursorPosition)
                         onReleased: page.controller.micReleased()

@@ -224,14 +224,31 @@ Item {
                     }
                 }
 
-                HaiButton {
-                    objectName: "testButton"
+                RowLayout {
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottomMargin: 12
-                    text: "Testar"
-                    enabled: page.controller && !page.controller.busy
-                    onClicked: page.controller.test()
+                    spacing: 10
+
+                    HaiButton {
+                        objectName: "liveClassifyButton"
+                        visible: page.controller && page.controller.trained
+                        text: page.controller && page.controller.liveClassify
+                              ? "⏸ Pausar ao vivo" : "● Ao vivo"
+                        kind: page.controller && page.controller.liveClassify
+                              ? "success" : "secondary"
+                        enabled: page.controller && page.controller.live
+                        Accessible.name: page.controller && page.controller.liveClassify
+                                        ? "Pausar classificação ao vivo"
+                                        : "Classificar ao vivo"
+                        onClicked: page.controller.toggleLiveClassify()
+                    }
+                    HaiButton {
+                        objectName: "testButton"
+                        text: "Testar"
+                        enabled: page.controller && !page.controller.busy
+                        onClicked: page.controller.test()
+                    }
                 }
             }
         }

@@ -22,6 +22,7 @@ from vision.camera import CameraError
 
 _entries = itertools.count(1)
 PREVIEW_INTERVAL_S = 0.1  # ≈10 quadros/s de prévia: leve no Pi
+LIVE_INTERVAL_S = 0.45
 
 
 class TrainerController(QObject):
@@ -49,6 +50,8 @@ class TrainerController(QObject):
         self._error = False
         self._busy = False
         self._trained = False
+        self._live_classify = False
+        self._live_running = False
         self._photo = ""
         self._photo_key = ""
         self._frame = None  # último quadro da prévia ao vivo (None = sem prévia)
@@ -76,6 +79,9 @@ class TrainerController(QObject):
     def _get_trained(self) -> bool:
         return self._trained
 
+    def _get_live_classify(self) -> bool:
+        return self._live_classify
+
     def _get_photo(self) -> str:
         return self._photo
 
@@ -88,6 +94,7 @@ class TrainerController(QObject):
     error = Property(bool, _get_error, notify=changed)
     busy = Property(bool, _get_busy, notify=changed)
     trained = Property(bool, _get_trained, notify=changed)
+    liveClassify = Property(bool, _get_live_classify, notify=changed)
     photo = Property(str, _get_photo, notify=changed)
     live = Property(bool, _get_live, notify=changed)
 
@@ -119,7 +126,11 @@ class TrainerController(QObject):
             self._show(problem, error=True)
             return
         self._trained = True
-        self._show("Modelo treinado! Mostre algo para a câmera e toque em Testar. ✅")
+        if self._frame is not None:
+            self._start_live()
+            self._show("Modelo treinado! A previsão aparece ao vivo. ✅")
+        else:
+            self._show("Modelo treinado! Mostre algo para a câmera e toque em Testar. ✅")
 
     @Slot()
     def test(self) -> None:
@@ -129,6 +140,19 @@ class TrainerController(QObject):
             self._show("Treine o modelo primeiro para ver a previsão.", error=True)
             return
         self._start(self._test())
+
+    @Slot()
+    def toggleLiveClassify(self) -> None:  # noqa: N802
+        if self._closed or not self._trained:
+            return
+        if self._live_classify:
+            self._live_classify = False
+            self._show("Previsão ao vivo pausada.")
+        elif self._frame is None:
+            self._show("Sem prévia ao vivo: use o botão Testar.", error=True)
+        else:
+            self._start_live()
+            self._show("Previsão ao vivo ligada.")
 
     @Slot()
     def back(self) -> None:
@@ -141,6 +165,7 @@ class TrainerController(QObject):
 
     def close(self) -> None:
         self._closed = True
+        self._live_classify = False
         self._frame = None
         images.drop(self._prefix)
 
@@ -163,6 +188,32 @@ class TrainerController(QObject):
             if not self._closed:
                 self.changed.emit()
 
+    def _start_live(self) -> None:
+        self._live_classify = True
+        if not self._live_running:
+            self._live_running = True
+            self._spawn(self._live_loop())
+        self.changed.emit()
+
+    async def _live_loop(self) -> None:
+        loop = asyncio.get_running_loop()
+        try:
+            while not self._closed and self._live_classify:
+                started = loop.time()
+                if not self._busy and self._frame is not None:
+                    frame = self._frame
+                    embedder = await self._get_embedder()
+                    vector = await asyncio.to_thread(embedder.embed, frame.data)
+                    if not self._closed and self._live_classify and not self._busy:
+                        self._predict(vector)
+                await asyncio.sleep(max(0.0, LIVE_INTERVAL_S - (loop.time() - started)))
+        except (CameraError, EmbedderError):
+            if not self._closed:
+                self._live_classify = False
+                self._show("Não consegui analisar a prévia. Use o botão Testar.", error=True)
+        finally:
+            self._live_running = False
+
     async def _preview(self) -> None:
         live = self._camera.live()
         try:
@@ -178,6 +229,7 @@ class TrainerController(QObject):
                 await asyncio.sleep(max(0.0, PREVIEW_INTERVAL_S - (loop.time() - started)))
         except CameraError as exc:
             self._frame = None
+            self._live_classify = False
             if not self._closed:
                 self._show(f"{exc} Sem prévia: o + tira uma foto a cada toque.", error=True)
         finally:
@@ -220,11 +272,16 @@ class TrainerController(QObject):
         vector = await self._vector_of_new_photo()
         if vector is None:
             return
+        best = self._predict(vector)
+        self._show(f"Parece ser: {self._classes.rows[best]['name']}")
+
+    def _predict(self, vector) -> int:
         confidences = self._classifier.predict(vector)
         best = max(confidences, key=confidences.get)
         for row in range(self._classes.rowCount()):
             self._classes.update(row, confidence=confidences.get(row, 0.0), winner=row == best)
-        self._show(f"Parece ser: {self._classes.rows[best]['name']}")
+        self.changed.emit()
+        return best
 
     def _show(self, status: str, *, error: bool = False) -> None:
         self._status, self._error = status, error

@@ -144,3 +144,51 @@ async def test_depois_de_fechar_ignora_tudo():
     c.addPhoto(0)
     assert c.classes.rowCount() == 2 and tasks == []
     assert images.stored() == 0
+
+
+async def treinar_ao_vivo(camera):
+    c, tasks = make(camera)
+    c.start()
+    await until(lambda: c.live)
+    for row in (0, 1):
+        c.addPhoto(row)
+        await until(lambda r=row: c.classes.rows[r]["photos"] == 1)
+    c.train()
+    await until(lambda: any(r["confidence"] > 0 for r in c.classes.rows))
+    return c, tasks
+
+
+async def test_classificacao_ao_vivo_comeca_ao_treinar_e_atualiza_sozinha():
+    c, tasks = await treinar_ao_vivo(FakeCamera())
+
+    assert c.liveClassify
+    assert any(r["winner"] for r in c.classes.rows)
+    assert abs(sum(r["confidence"] for r in c.classes.rows) - 1.0) < 1e-6
+
+    c.close()
+    await asyncio.gather(*tasks)
+
+
+async def test_pausar_ao_vivo_para_as_atualizacoes():
+    c, tasks = await treinar_ao_vivo(FakeCamera())
+
+    c.toggleLiveClassify()
+    assert not c.liveClassify and "pausada" in c.status
+    confidences = [r["confidence"] for r in c.classes.rows]
+    await asyncio.sleep(0.6)
+    assert [r["confidence"] for r in c.classes.rows] == confidences
+
+    c.close()
+    await asyncio.gather(*tasks)
+
+
+async def test_fechar_para_a_classificacao_ao_vivo():
+    camera = FakeCamera()
+    c, tasks = await treinar_ao_vivo(camera)
+
+    c.close()
+    assert not c.liveClassify and not c.live
+    confidences = [r["confidence"] for r in c.classes.rows]
+    await asyncio.gather(*tasks)
+    assert [r["confidence"] for r in c.classes.rows] == confidences
+    assert camera.lives[0].closed == 1
