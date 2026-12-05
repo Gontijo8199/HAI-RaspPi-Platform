@@ -1,0 +1,114 @@
+"""Controller da tela Aprendizado por Reforço, sem QML."""
+
+from modules.reinforcement_learning.controller import RLController
+
+
+def make():
+    return RLController("Aprendizado por Reforço", lambda: None)
+
+
+def test_treinar_atualiza_episodios_e_estatisticas():
+    c = make()
+    assert c.episodes == 0
+    c.trainEpisodes(50)
+    assert c.episodes == 50
+    assert c.insight
+    c.close()
+
+
+def test_passo_avanca_a_demo():
+    c = make()
+    assert len(c.gridData["trail"]) == 1
+    c.stepOnce()
+    assert len(c.gridData["trail"]) == 2
+    c.close()
+
+
+def test_assistir_liga_e_pausa_o_timer(qapp):
+    c = make()
+    assert not c.playing
+    c.togglePlay()
+    assert c.playing
+    c.togglePlay()
+    assert not c.playing
+    c.close()
+
+
+def test_recompensa_alterna_e_zera_o_treino():
+    c = make()
+    c.trainEpisodes(10)
+    assert c.rewardCoin
+    c.toggleReward("coin")
+    assert not c.rewardCoin
+    assert c.episodes == 0
+    assert "Regra alterada" in c.insight
+    c.toggleReward("coin")
+    assert c.rewardCoin
+    c.close()
+
+
+def test_presets_ligam_as_recompensas_certas():
+    c = make()
+    c.applyPreset("Só passear (ruim)")
+    assert c.rewardWander and not c.rewardCoin
+    assert "Regra alterada" in c.insight
+    c.applyPreset("Sem medo do fantasma")
+    assert not c.rewardGhost and c.rewardCoin and not c.rewardWander
+    c.applyPreset("Objetivo ideal")
+    assert c.rewardCoin and c.rewardGhost and c.rewardStep and c.rewardWall
+    assert not c.rewardWander
+    c.close()
+
+
+def test_epsilon_e_limitado_entre_zero_e_um():
+    c = make()
+    c.setEpsilon(0.7)
+    assert c.epsilon == 0.7
+    c.setEpsilon(2.0)
+    assert c.epsilon == 1.0
+    c.setEpsilon(-1.0)
+    assert c.epsilon == 0.0
+    c.setEpsilon(float("nan"))
+    assert c.epsilon == 0.0
+    c.close()
+
+
+def test_reset_zera_episodios_e_politica():
+    c = make()
+    c.trainEpisodes(20)
+    c.stepOnce()
+    c.reset()
+    assert c.episodes == 0
+    assert len(c.gridData["trail"]) == 1
+    assert not any(any(line) for line in c.gridData["arrows"])
+    c.close()
+
+
+def test_setas_alternam_para_a_tela():
+    c = make()
+    assert not c.showArrows
+    c.toggleArrows()
+    assert c.showArrows
+    c.close()
+
+
+def test_back_volta_ao_menu_e_close_ignora_slots(qapp):
+    calls = []
+    c = RLController("Aprendizado", lambda: calls.append(True))
+    c.togglePlay()
+    c.close()
+    assert not c.playing
+    c.trainEpisodes(10)
+    c.stepOnce()
+    c.togglePlay()
+    c.toggleArrows()
+    c.setEpsilon(0.7)
+    c.toggleReward("coin")
+    c.applyPreset("Só passear (ruim)")
+    c.reset()
+    c.back()
+    assert c.episodes == 0
+    assert not c.playing
+    assert not c.showArrows
+    assert c.rewardCoin
+    assert calls == []
