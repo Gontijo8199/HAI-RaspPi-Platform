@@ -1,9 +1,8 @@
 """
 Detector de objetos YOLOv8n (ONNX) no onnxruntime, rodando localmente.
 
-O modelo não é versionado: baixe uma vez (≈13 MB, precisa de internet)::
-
-    python -m modules.detectar_objetos.detector --download
+O modelo (≈13 MB) é baixado automaticamente na primeira execução com internet;
+`--download` força o download.
 
 Falhas (modelo ausente, onnxruntime faltando, foto que não decodifica) viram
 DetectorError, com mensagem legível para a tela.
@@ -12,12 +11,12 @@ DetectorError, com mensagem legível para a tela.
 from __future__ import annotations
 
 import argparse
-import urllib.request
 from pathlib import Path
 
 import numpy as np
 
 from modules.detectar_objetos.logic import Detection, decode_yolo_output, draw_detections
+from vision.model_downloader import ModelDownloadError, ensure_model, should_download
 
 MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "yolov8n.onnx"
 MODEL_URL = "https://huggingface.co/Kalray/yolov8/resolve/main/yolov8n.onnx"
@@ -28,11 +27,16 @@ class DetectorError(RuntimeError):
 
 
 class ObjectDetector:
-    def __init__(self, path: Path = MODEL_PATH):
+    def __init__(self, path: Path = MODEL_PATH, auto_download: bool | None = None):
+        if should_download(path, MODEL_PATH, auto_download):
+            try:
+                ensure_model(path, MODEL_URL)
+            except ModelDownloadError as exc:
+                raise DetectorError(str(exc)) from exc
         if not path.exists():
             raise DetectorError(
-                "O modelo de objetos não foi baixado. Rode uma vez (com internet): "
-                "python -m modules.detectar_objetos.detector --download"
+                "O modelo de objetos não está disponível. Confira a conexão com a "
+                "internet na primeira execução do aplicativo."
             )
         try:
             import onnxruntime as ort
@@ -68,12 +72,8 @@ class ObjectDetector:
 
 
 def _download(path: Path = MODEL_PATH) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".part")
     print(f"Baixando {MODEL_URL}")
-    urllib.request.urlretrieve(MODEL_URL, partial)
-    partial.replace(path)
-    print(f"Salvo em {path}")
+    ensure_model(path, MODEL_URL)
 
 
 def _main() -> None:

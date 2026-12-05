@@ -1,6 +1,6 @@
 """Modelo MNIST real e download do arquivo (sem rede nos testes)."""
 
-from pathlib import Path
+import io
 
 import numpy as np
 import pytest
@@ -36,10 +36,10 @@ def _draw(digit: int) -> np.ndarray:
 def test_download_salva_no_caminho_final(tmp_path, monkeypatch):
     target = tmp_path / "mnist-12.onnx"
 
-    def fake_urlretrieve(url, filename):
-        Path(filename).write_bytes(b"onnx")
+    def fake_urlopen(url, *, timeout, context):
+        return io.BytesIO(b"onnx")
 
-    monkeypatch.setattr("urllib.request.urlretrieve", fake_urlretrieve)
+    monkeypatch.setattr("vision.model_downloader.urllib.request.urlopen", fake_urlopen)
     _download(target)
 
     assert target.read_bytes() == b"onnx"

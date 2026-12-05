@@ -257,6 +257,9 @@ class FakeServices:
     def preload_asr(self):
         self.preloads += 1
 
+    def preload_models(self):
+        pass
+
     def make_recorder(self):
         recorder = FakeRecorder()
         self.recorders.append(recorder)

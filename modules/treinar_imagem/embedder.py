@@ -2,9 +2,8 @@
 Extrator de características de imagem: MobileNetV2 (ONNX) no onnxruntime.
 
 Transforma uma foto JPEG num vetor de tamanho 1 que a lógica (logic.py) compara
-por cosseno. O modelo não é versionado: baixe uma vez (≈14 MB, precisa de internet)::
-
-    python -m modules.treinar_imagem.embedder --download
+por cosseno. O modelo (≈14 MB) é baixado automaticamente na primeira execução
+com internet; `--download` força o download.
 
 Falhas (modelo ausente, onnxruntime faltando, foto que não decodifica) viram
 EmbedderError, com mensagem legível para a tela.
@@ -13,10 +12,11 @@ EmbedderError, com mensagem legível para a tela.
 from __future__ import annotations
 
 import argparse
-import urllib.request
 from pathlib import Path
 
 import numpy as np
+
+from vision.model_downloader import ModelDownloadError, ensure_model, should_download
 
 MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "mobilenetv2.onnx"
 MODEL_URL = (
@@ -32,11 +32,16 @@ class EmbedderError(RuntimeError):
 
 
 class Embedder:
-    def __init__(self, path: Path = MODEL_PATH):
+    def __init__(self, path: Path = MODEL_PATH, auto_download: bool | None = None):
+        if should_download(path, MODEL_PATH, auto_download):
+            try:
+                ensure_model(path, MODEL_URL)
+            except ModelDownloadError as exc:
+                raise EmbedderError(str(exc)) from exc
         if not path.exists():
             raise EmbedderError(
-                "O modelo de imagem não foi baixado. Rode uma vez (com internet): "
-                "python -m modules.treinar_imagem.embedder --download"
+                "O modelo de imagem não está disponível. Confira a conexão com a "
+                "internet na primeira execução do aplicativo."
             )
         try:
             import onnxruntime as ort
@@ -67,12 +72,8 @@ class Embedder:
 
 
 def _download(path: Path = MODEL_PATH) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".part")
     print(f"Baixando {MODEL_URL}")
-    urllib.request.urlretrieve(MODEL_URL, partial)
-    partial.replace(path)  # só aparece com o nome final se o download terminou
-    print(f"Salvo em {path}")
+    ensure_model(path, MODEL_URL)
 
 
 def _main() -> None:

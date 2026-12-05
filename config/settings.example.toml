@@ -52,6 +52,11 @@ open_single_module = false
 # gerar_imagem = true
 # exemplo = true
 
+[models]
+# Baixa automaticamente na primeira execução (precisa de internet) os modelos
+# ONNX que faltam em models/. Nas execuções seguintes nada é baixado de novo.
+auto_download = true
+
 [camera]
 enabled = true
 # Índice do V4L2 (0 = /dev/video0) ou caminho. Em muitas webcams /dev/video1 é

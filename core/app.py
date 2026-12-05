@@ -248,7 +248,7 @@ class App:
     async def run(self) -> None:
         self.build()
         loop = asyncio.get_running_loop()
-        preload = loop.call_later(_PRELOAD_DELAY_S, self._preload_speech)
+        preload = loop.call_later(_PRELOAD_DELAY_S, self._preload)
         poll = self._install_signal_handlers(loop)
         try:
             await self._stop.wait()
@@ -276,6 +276,10 @@ class App:
         poll.start(_SIGNAL_POLL_MS)
         return poll
 
+    def _preload(self) -> None:
+        self._preload_speech()
+        self._preload_models()
+
     def _preload_speech(self) -> None:
         """Carrega o Whisper em segundo plano se algum módulo usa voz
         ([stt] preload = false desliga)."""
@@ -284,6 +288,11 @@ class App:
         if not self.services.settings.get("stt", {}).get("preload", True):
             return
         self.services.preload_asr()
+
+    def _preload_models(self) -> None:
+        """Baixa os modelos ONNX que faltam ([models] auto_download)."""
+        if not self._closed:
+            self.services.preload_models()
 
     def request_stop(self) -> None:
         self._stop.set()

@@ -2,18 +2,17 @@
 Segmentador de imagem: usa o modelo ONNX quando ele foi baixado e, sem ele,
 cai no modo local do OpenCV sem travar o módulo.
 
-O modelo não é versionado. Baixe uma vez (≈8 MB, precisa de internet)::
-
-    python -m modules.segmentar_imagem.segmenter --download
+O modelo (≈8 MB) é baixado automaticamente na primeira execução com internet;
+`--download` força o download.
 """
 
 from __future__ import annotations
 
 import argparse
-import urllib.request
 from pathlib import Path
 
 from modules.segmentar_imagem.logic import SegmentationResult, segment_automatic
+from vision.model_downloader import ModelDownloadError, ensure_model, should_download
 
 MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "deeplabv3_mobilenetv3.onnx"
 MODEL_URL = (
@@ -23,9 +22,14 @@ MODEL_URL = (
 
 
 class ImageSegmenter:
-    def __init__(self, path: Path = MODEL_PATH):
+    def __init__(self, path: Path = MODEL_PATH, auto_download: bool | None = None):
         self._session = None
         self.has_onnx_model = False
+        if should_download(path, MODEL_PATH, auto_download):
+            try:
+                ensure_model(path, MODEL_URL)
+            except ModelDownloadError:
+                pass
         if path.exists():
             try:
                 import onnxruntime as ort
@@ -41,12 +45,8 @@ class ImageSegmenter:
 
 
 def _download(path: Path = MODEL_PATH) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".part")
     print(f"Baixando {MODEL_URL}")
-    urllib.request.urlretrieve(MODEL_URL, partial)
-    partial.replace(path)
-    print(f"Salvo em {path}")
+    ensure_model(path, MODEL_URL)
 
 
 def _main() -> None:

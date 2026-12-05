@@ -1,9 +1,8 @@
 """
 Classificador de dígitos: o MNIST oficial (ONNX) rodando no onnxruntime.
 
-O modelo não é versionado. Baixe uma vez (≈26 KB, precisa de internet)::
-
-    python -m modules.escrita_manual.classifier --download
+O modelo (≈26 KB) é baixado automaticamente na primeira execução com internet;
+`--download` força o download.
 
 Modelo ausente ou onnxruntime sem suporte viram DigitModelError, com mensagem
 legível para a tela.
@@ -12,12 +11,12 @@ legível para a tela.
 from __future__ import annotations
 
 import argparse
-import urllib.request
 from pathlib import Path
 
 import numpy as np
 
 from modules.escrita_manual.logic import preprocess_mnist, softmax
+from vision.model_downloader import ModelDownloadError, ensure_model, should_download
 
 MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "mnist-12.onnx"
 MODEL_URL = (
@@ -31,11 +30,16 @@ class DigitModelError(RuntimeError):
 
 
 class DigitClassifier:
-    def __init__(self, path: Path = MODEL_PATH):
+    def __init__(self, path: Path = MODEL_PATH, auto_download: bool | None = None):
+        if should_download(path, MODEL_PATH, auto_download):
+            try:
+                ensure_model(path, MODEL_URL)
+            except ModelDownloadError as exc:
+                raise DigitModelError(str(exc)) from exc
         if not path.exists():
             raise DigitModelError(
-                "O modelo de escrita manual não foi baixado. Rode uma vez (com internet): "
-                "python -m modules.escrita_manual.classifier --download"
+                "O modelo de escrita manual não está disponível. Confira a conexão "
+                "com a internet na primeira execução do aplicativo."
             )
         try:
             import onnxruntime as ort
@@ -54,12 +58,8 @@ class DigitClassifier:
 
 
 def _download(path: Path = MODEL_PATH) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".part")
     print(f"Baixando {MODEL_URL}")
-    urllib.request.urlretrieve(MODEL_URL, partial)
-    partial.replace(path)
-    print(f"Salvo em {path}")
+    ensure_model(path, MODEL_URL)
 
 
 def _main() -> None:

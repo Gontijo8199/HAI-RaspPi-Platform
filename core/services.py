@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 from tts.speaker import TTSSpeaker
 from vision.camera import CameraCapture
+from vision.model_downloader import ensure_all_models
 
 if TYPE_CHECKING:
     from api.llm_client import LLMClient
@@ -246,9 +247,11 @@ class Services:
         self.camera = build_camera(settings)
         # Preferência de interface lida pelos módulos que têm campos de texto.
         self.on_screen_keyboard = bool(settings.get("display", {}).get("on_screen_keyboard", True))
+        self._auto_download_models = bool(settings.get("models", {}).get("auto_download", True))
         self._asr: WhisperEngine | None = None
         self._asr_task: asyncio.Task | None = None
         self._preload_task: asyncio.Task | None = None
+        self._models_task: asyncio.Task | None = None
 
     @property
     def voice_output_available(self) -> bool:
@@ -295,6 +298,16 @@ class Services:
         self._preload_task = asyncio.get_running_loop().create_task(run(), name="asr-preload")
         logger.info("Pré-carregando o reconhecimento de voz.")
 
+    def preload_models(self) -> None:
+        """Baixa em segundo plano os modelos ONNX que faltam. Idempotente."""
+        if not self._auto_download_models or self._models_task is not None:
+            return
+
+        self._models_task = asyncio.get_running_loop().create_task(
+            asyncio.to_thread(ensure_all_models), name="models-download"
+        )
+        logger.info("Verificando os modelos locais.")
+
     def _load_asr(self) -> WhisperEngine:
         from stt.whisper_engine import WhisperEngine
 
@@ -318,6 +331,6 @@ class Services:
             self.llm.cancel_stream()
         self.tts.stop_speaking()
         self.tts.shutdown()
-        for task in (self._preload_task, self._asr_task):
+        for task in (self._preload_task, self._asr_task, self._models_task):
             if task is not None and not task.done():
                 task.cancel()
