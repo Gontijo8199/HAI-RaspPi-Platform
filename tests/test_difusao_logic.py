@@ -1,15 +1,18 @@
-"""Regra do módulo Difusão: cronograma, cenas, quadros JPEG e descrição."""
+"""Regra do módulo Difusão: cronograma, cenas, trajetórias e descrição."""
+
+import json
 
 import cv2
 import numpy as np
 import pytest
 
 from modules.difusao.logic import (
-    PRESETS,
+    BUNDLED_PRESETS,
     TOTAL_STEPS,
     build_denoising_frames,
     cosine_alpha_bars,
-    decode_image_bytes,
+    discover_presets,
+    load_trajectory_frames,
     render_preset_image,
     step_description,
 )
@@ -26,6 +29,25 @@ def _high_frequency(image: np.ndarray) -> float:
     return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 
+def _write_frame(path, color=128) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image = np.full((64, 64, 3), color, dtype=np.uint8)
+    extension = path.suffix or ".jpg"
+    ok, buffer = cv2.imencode(extension, image)
+    assert ok
+    path.write_bytes(buffer.tobytes())
+
+
+def _write_frames(folder, count, mixed=False):
+    paths = []
+    for index in range(count):
+        extension = ".png" if mixed and index % 2 else ".jpg"
+        path = folder / f"step_{index:02d}{extension}"
+        _write_frame(path, color=index * 20)
+        paths.append(path)
+    return tuple(paths)
+
+
 def test_cronograma_cosseno_cresce_de_ruido_a_imagem_limpa():
     bars = cosine_alpha_bars()
     assert len(bars) == TOTAL_STEPS
@@ -34,13 +56,13 @@ def test_cronograma_cosseno_cresce_de_ruido_a_imagem_limpa():
     assert all(later > earlier for earlier, later in zip(bars, bars[1:]))
 
 
-@pytest.mark.parametrize("preset", PRESETS, ids=[preset["id"] for preset in PRESETS])
+@pytest.mark.parametrize("preset", BUNDLED_PRESETS, ids=[preset.id for preset in BUNDLED_PRESETS])
 def test_cada_preset_renderiza_uma_cena_colorida(preset):
-    image = render_preset_image(preset["id"])
+    image = render_preset_image(preset.id)
     assert image.shape == (320, 320, 3)
     assert image.dtype == np.uint8
     assert float(image.std()) > 25
-    small = render_preset_image(preset["id"], size=160)
+    small = render_preset_image(preset.id, size=160)
     assert small.shape == (160, 160, 3)
 
 
@@ -88,11 +110,69 @@ def test_descricao_conta_o_ruido_e_a_fase():
     assert step_description(999)[0] == 0
 
 
-def test_decode_aceita_png_e_recusa_lixo():
-    image = render_preset_image("gato")
-    ok, buffer = cv2.imencode(".png", image)
-    assert ok
-    decoded = decode_image_bytes(buffer.tobytes(), size=160)
-    assert decoded.shape == (160, 160, 3)
-    with pytest.raises(ValueError, match="ler a imagem"):
-        decode_image_bytes(b"isto nao e uma imagem")
+def test_descricao_com_um_unico_passo_mostra_a_imagem_limpa():
+    assert step_description(0, 1) == (0, "Detalhes finais limpos!")
+
+
+@pytest.mark.parametrize("total", [6, 10, 16])
+def test_descricao_acompanha_qualquer_quantidade_de_passos(total):
+    assert step_description(0, total)[0] == 100
+    assert step_description(total - 1, total)[0] == 0
+    noises = [step_description(step, total)[0] for step in range(total)]
+    assert all(later <= earlier for earlier, later in zip(noises, noises[1:]))
+    assert "Detalhes" in step_description(total - 1, total)[1]
+
+
+def test_sem_pasta_de_trajetorias_usa_os_quatro_presets_embutidos(tmp_path):
+    presets = discover_presets(tmp_path / "nao-existe")
+    assert [preset.id for preset in presets] == ["coelho", "foguete", "castelo", "gato"]
+    assert all(preset.source == "bundled" and not preset.frame_paths for preset in presets)
+
+
+def test_manifest_invalido_cai_no_fallback(tmp_path):
+    (tmp_path / "manifest.json").write_text("{", encoding="utf-8")
+    presets = discover_presets(tmp_path)
+    assert len(presets) == 4
+    assert {preset.source for preset in presets} == {"bundled"}
+
+
+def test_discover_presets_le_manifest_e_frames_reais(tmp_path):
+    frames = _write_frames(tmp_path / "demo", 6, mixed=True)
+    _write_frame(tmp_path / "curta" / "step_00.jpg")
+    manifest = [
+        {"id": "demo", "title": "Cena real", "prompt": "uma cena real"},
+        {"id": "curta", "title": "Curta", "prompt": "curta"},
+        {"id": ""},
+        "lixo",
+    ]
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    presets = discover_presets(tmp_path)
+
+    assert len(presets) == 1
+    preset = presets[0]
+    assert preset.id == "demo"
+    assert preset.title == "Cena real"
+    assert preset.prompt == "uma cena real"
+    assert preset.source == "precomputed"
+    assert preset.frame_paths == frames
+    assert len(preset.frame_paths) == 6
+
+
+def test_load_trajectory_frames_le_os_bytes_do_disco(tmp_path):
+    frames = _write_frames(tmp_path / "demo", 6)
+    (tmp_path / "manifest.json").write_text(
+        json.dumps([{"id": "demo", "title": "Demo", "prompt": "demo"}]), encoding="utf-8"
+    )
+    preset = discover_presets(tmp_path)[0]
+
+    data = load_trajectory_frames(preset)
+
+    assert data == [path.read_bytes() for path in frames]
+    assert len(data) == 6
+
+
+def test_load_trajectory_frames_desde_o_preset_embutido():
+    data = load_trajectory_frames(BUNDLED_PRESETS[0])
+    assert len(data) == TOTAL_STEPS
+    assert _decode(data[-1]).shape == (320, 320, 3)

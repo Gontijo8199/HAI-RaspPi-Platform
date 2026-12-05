@@ -1,13 +1,19 @@
 """
-Regra do módulo "Como funciona a Difusão": ilustrações, cronograma DDPM e ruído.
+Regra do módulo "Como funciona a Difusão": trajetórias pré-computadas e ruído.
 
-Sem Qt: as cenas são desenhadas em OpenCV (nada de arquivos versionados) e a
-linha do tempo vem do cronograma cosseno real, do ruído puro à imagem limpa.
+Sem Qt: as trajetórias reais vêm dos JPEGs em models/diffusion_trajectories/;
+sem elas, as cenas embutidas são desenhadas em OpenCV e o cronograma cosseno
+monta 12 quadros, do ruído puro à imagem limpa.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+import re
+from dataclasses import dataclass
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -16,29 +22,45 @@ TOTAL_STEPS = 12
 SIZE = 320
 _JPEG_QUALITY = 95
 _COSINE_S = 0.008
+DEFAULT_TRAJECTORIES_DIR = Path(__file__).resolve().parents[2] / "models" / "diffusion_trajectories"
+_STEP_FILE = re.compile(r"step_(\d+)\.(?:jpg|png)", re.IGNORECASE)
 
-PRESETS: list[dict[str, str]] = [
-    {
-        "id": "coelho",
-        "title": "Coelho na floresta",
-        "prompt": "um coelho fofo na floresta, com orelhas longas, grama e céu azul",
-    },
-    {
-        "id": "foguete",
-        "title": "Foguete no espaço",
-        "prompt": "um foguete colorido no espaço, com estrelas e um planeta",
-    },
-    {
-        "id": "castelo",
-        "title": "Castelo nas nuvens",
-        "prompt": "um castelo nas nuvens, com torres altas e bandeiras",
-    },
-    {
-        "id": "gato",
-        "title": "Gato astronauta",
-        "prompt": "um gatinho astronauta com capacete espacial flutuando na lua",
-    },
-]
+
+@dataclass
+class TrajectoryPreset:
+    id: str
+    title: str
+    prompt: str
+    source: str
+    frame_paths: tuple[Path, ...] = ()
+
+
+BUNDLED_PRESETS: tuple[TrajectoryPreset, ...] = (
+    TrajectoryPreset(
+        "coelho",
+        "Coelho na floresta",
+        "um coelho fofo na floresta, com orelhas longas, grama e céu azul",
+        "bundled",
+    ),
+    TrajectoryPreset(
+        "foguete",
+        "Foguete no espaço",
+        "um foguete colorido no espaço, com estrelas e um planeta",
+        "bundled",
+    ),
+    TrajectoryPreset(
+        "castelo",
+        "Castelo nas nuvens",
+        "um castelo nas nuvens, com torres altas e bandeiras",
+        "bundled",
+    ),
+    TrajectoryPreset(
+        "gato",
+        "Gato astronauta",
+        "um gatinho astronauta com capacete espacial flutuando na lua",
+        "bundled",
+    ),
+)
 
 _STARS = [
     (26, 32),
@@ -97,28 +119,71 @@ def build_denoising_frames(
     return frames
 
 
-def decode_image_bytes(data: bytes, size: int = SIZE) -> np.ndarray:
-    buffer = np.frombuffer(data, dtype=np.uint8)
-    image = cv2.imdecode(buffer, cv2.IMREAD_COLOR) if buffer.size else None
-    if image is None:
-        raise ValueError("Não consegui ler a imagem gerada.")
-    return cv2.resize(image, (size, size), interpolation=cv2.INTER_AREA)
+def discover_presets(trajectories_dir: Path = DEFAULT_TRAJECTORIES_DIR) -> list[TrajectoryPreset]:
+    found = _scan_trajectories(Path(trajectories_dir))
+    return found or list(BUNDLED_PRESETS)
+
+
+def _scan_trajectories(root: Path) -> list[TrajectoryPreset]:
+    try:
+        entries = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(entries, list):
+        return []
+    presets = [preset for entry in entries if (preset := _preset_from_entry(root, entry))]
+    return presets
+
+
+def _preset_from_entry(root: Path, entry: object) -> TrajectoryPreset | None:
+    if not isinstance(entry, dict):
+        return None
+    preset_id = str(entry.get("id", "")).strip()
+    if not preset_id:
+        return None
+    frames = sorted(
+        (path for path in (root / preset_id).glob("step_*") if _STEP_FILE.fullmatch(path.name)),
+        key=_step_number,
+    )
+    if len(frames) < 2:
+        return None
+    title = str(entry.get("title") or preset_id)
+    prompt = str(entry.get("prompt") or title)
+    return TrajectoryPreset(preset_id, title, prompt, "precomputed", tuple(frames))
+
+
+def _step_number(path: Path) -> int:
+    match = _STEP_FILE.fullmatch(path.name)
+    return int(match.group(1)) if match else -1
+
+
+def load_trajectory_frames(preset: TrajectoryPreset) -> list[bytes]:
+    if preset.frame_paths:
+        return [path.read_bytes() for path in preset.frame_paths]
+    return build_denoising_frames(render_preset_image(preset.id), seed=_scene_seed(preset.prompt))
 
 
 def step_description(step: int, total: int = TOTAL_STEPS) -> tuple[int, str]:
-    total = max(1, total)
+    if total <= 1:
+        return 0, "Detalhes finais limpos!"
     step = max(0, min(total - 1, int(step)))
     alpha = cosine_alpha_bars(total)[step]
     noise_pct = round((1.0 - alpha) * 100)
+    ratio = step / (total - 1) if total > 1 else 1.0
     if step == 0:
         hint = "Começo: só ruído aleatório."
-    elif step / (total - 1) < 0.34:
+    elif ratio < 0.34:
         hint = "Formas grandes aparecendo."
-    elif step / (total - 1) < 0.8:
+    elif ratio < 0.8:
         hint = "Cores e silhueta definidas."
     else:
         hint = "Detalhes finais limpos!"
     return noise_pct, hint
+
+
+def _scene_seed(text: str) -> int:
+    digest = hashlib.sha256(text.encode("utf-8")).digest()
+    return int.from_bytes(digest[:4], "big")
 
 
 def _sky(top: tuple[int, int, int], bottom: tuple[int, int, int]) -> np.ndarray:
