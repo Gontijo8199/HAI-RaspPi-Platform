@@ -63,6 +63,21 @@ def test_falha_de_rede_remove_part_e_levanta_erro(tmp_path, monkeypatch):
     assert not partial.exists() and not target.exists()
 
 
+def test_download_truncado_nao_vira_modelo(tmp_path, monkeypatch):
+    target = tmp_path / "m.onnx"
+
+    class Curta(io.BytesIO):
+        headers = {"Content-Length": "100"}
+
+    def fake_urlopen(url, *, timeout, context):
+        return Curta(b"x" * 40)
+
+    monkeypatch.setattr(downloader.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(ModelDownloadError):
+        ensure_model(target, "http://exemplo/m.onnx")
+    assert not target.exists() and not target.with_suffix(".part").exists()
+
+
 def test_ensure_all_continua_quando_um_modelo_falha(tmp_path, monkeypatch):
     specs = (
         ModelSpec("ok", tmp_path / "ok.onnx", "http://exemplo/ok.onnx"),

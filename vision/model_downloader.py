@@ -97,10 +97,15 @@ def ensure_model(path: Path, url: str, *, timeout_s: float = 120.0) -> Path:
         partial = path.with_suffix(".part")
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
+            written = 0
             with urllib.request.urlopen(url, timeout=timeout_s, context=_ssl_context()) as response:
                 with open(partial, "wb") as out:
                     while chunk := response.read(1 << 20):
                         out.write(chunk)
+                        written += len(chunk)
+                expected = getattr(response, "headers", {}).get("Content-Length")
+            if written == 0 or (expected and expected.isdigit() and written < int(expected)):
+                raise ModelDownloadError(f"Download incompleto de {path.name}.")
             partial.replace(path)
         except Exception as exc:
             partial.unlink(missing_ok=True)
