@@ -54,15 +54,17 @@ def items(window):
 def screen_items(window):
     """Itens das telas, sem os do teclado da tela: os internos dele mudam com o
     layout carregado (letras, números) e não dizem nada sobre vazamento."""
-    keyboard = [i for i in items(window) if i.objectName() == "keyboardLoader"]
-    skip = set()
-    for root in keyboard:
-        stack = [root]
-        while stack:
-            item = stack.pop()
-            skip.add(id(item))
-            stack.extend(children(item))
-    return [i for i in items(window) if id(i) not in skip]
+    out = []
+
+    def walk(item: QQuickItem):
+        if item.objectName() == "keyboardLoader":
+            return
+        out.append(item)
+        for child in children(item):
+            walk(child)
+
+    walk(window.contentItem())
+    return out
 
 
 def find(window, name):
