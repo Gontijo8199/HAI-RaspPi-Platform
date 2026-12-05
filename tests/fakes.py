@@ -240,6 +240,8 @@ class FakeServices:
         self.on_screen_keyboard = keyboard
         self.llm = FakeLLM()
         self.llm_problem = llm_problem
+        self.llm_mode = "auto"
+        self.llm_cycles = 0
         self.tts = FakeTTS() if voice_output else NullTTS()
         self.camera = FakeCamera() if camera else None
         self.asr = FakeASR()
@@ -250,6 +252,19 @@ class FakeServices:
     @property
     def voice_output_available(self):
         return not isinstance(self.tts, NullTTS)
+
+    @property
+    def llm_mode_label(self):
+        return {
+            "auto": "Auto · Nuvem",
+            "local": "Local (Offline)",
+            "cloud": "Nuvem (Wi-Fi)",
+        }[self.llm_mode]
+
+    def cycle_llm_mode(self):
+        self.llm_cycles += 1
+        self.llm_mode = {"auto": "local", "local": "cloud", "cloud": "auto"}[self.llm_mode]
+        return self.llm_mode
 
     async def get_asr(self):
         return self.asr

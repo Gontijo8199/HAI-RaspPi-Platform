@@ -36,8 +36,16 @@ def test_load_config_sem_arquivos_nao_quebra(tmp_path, monkeypatch):
     _sem_ambiente_vertex(monkeypatch, tmp_path)
     settings, secrets, problems = load_config(tmp_path / "a.toml", tmp_path / "b.toml")
     assert settings == {} and secrets == {}
-    assert len(problems) == 2
+    assert len(problems) == 1
     assert "settings.example.toml" in problems[0]
+
+
+def test_load_config_com_modo_local_desligado_exige_secrets(tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
+    (tmp_path / "s.toml").write_text("[local_llm]\nenabled = false\n")
+    _settings, _secrets, problems = load_config(tmp_path / "s.toml", tmp_path / "k.toml")
+    assert len(problems) == 1
+    assert "secrets.toml" in problems[0]
 
 
 def test_load_config_nao_exige_secrets_com_chave_no_dotenv(tmp_path, monkeypatch):
@@ -68,16 +76,27 @@ def test_load_config_toml_invalido_vira_problema(tmp_path, monkeypatch):
 
 def test_build_llm_sem_chave_explica_o_problema(tmp_path, monkeypatch):
     _sem_ambiente_vertex(monkeypatch, tmp_path)
-    client, problem = build_llm({}, {})
+    client, problem = build_llm({"local_llm": {"enabled": False}}, {})
     assert client is None
     assert "VERTEX_API_KEY" in problem and "secrets.toml" in problem
+
+
+def test_build_llm_sem_chave_abre_o_modo_local(tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
+    client, problem = build_llm({}, {})
+    assert problem is None
+    assert client is not None and client.is_local
+    assert client.status_label == "Auto · Local"
 
 
 @patch("google.genai.Client")
 def test_build_llm_usa_o_modelo_configurado(mock_genai, tmp_path, monkeypatch):
     _sem_ambiente_vertex(monkeypatch, tmp_path)
-    client, problem = build_llm({"api": {"model": "modelo-x"}}, {"api": {"key": "k"}})
-    assert problem is None and client.model == "modelo-x"
+    client, problem = build_llm(
+        {"api": {"model": "modelo-x"}, "local_llm": {"enabled": False}},
+        {"api": {"key": "k"}},
+    )
+    assert problem is None and client._cloud.model == "modelo-x"
     kwargs = mock_genai.call_args.kwargs
     assert kwargs["vertexai"] is True
     assert kwargs["project"] == DEFAULT_VERTEX_PROJECT
@@ -90,10 +109,10 @@ def test_build_llm_le_vertex_do_ambiente(mock_genai, tmp_path, monkeypatch):
     monkeypatch.setenv("VERTEX_API_KEY", "chave")
     monkeypatch.setenv("VERTEX_PROJECT", "projeto")
     monkeypatch.setenv("VERTEX_LOCATION", "regiao")
-    client, problem = build_llm({}, {})
+    client, problem = build_llm({"local_llm": {"enabled": False}}, {})
     assert problem is None
-    assert client.model == "gemini-2.5-flash"
-    assert client.fast_model == "gemini-2.5-flash-lite"
+    assert client._cloud.model == "gemini-2.5-flash"
+    assert client._cloud.fast_model == "gemini-2.5-flash-lite"
     kwargs = mock_genai.call_args.kwargs
     assert kwargs["api_key"] == "chave"
     assert kwargs["project"] == "projeto"
@@ -106,7 +125,9 @@ def test_build_llm_le_vertex_do_dotenv(mock_genai, tmp_path, monkeypatch):
     (tmp_path / ".env").write_text(
         "VERTEX_API_KEY=chave\nVERTEX_PROJECT=projeto\nVERTEX_LOCATION=regiao\n"
     )
-    _client, problem = build_llm({"api": {"project": "do-settings"}}, {})
+    _client, problem = build_llm(
+        {"api": {"project": "do-settings"}, "local_llm": {"enabled": False}}, {}
+    )
     assert problem is None
     kwargs = mock_genai.call_args.kwargs
     assert kwargs["api_key"] == "chave"
@@ -117,8 +138,10 @@ def test_build_llm_le_vertex_do_dotenv(mock_genai, tmp_path, monkeypatch):
 @patch("google.genai.Client")
 def test_build_llm_pode_desligar_vertex(mock_genai, tmp_path, monkeypatch):
     _sem_ambiente_vertex(monkeypatch, tmp_path)
-    client, problem = build_llm({"api": {"vertexai": False}}, {"api": {"key": "k"}})
-    assert problem is None and client.model == "gemini-2.5-flash"
+    client, problem = build_llm(
+        {"api": {"vertexai": False}, "local_llm": {"enabled": False}}, {"api": {"key": "k"}}
+    )
+    assert problem is None and client._cloud.model == "gemini-2.5-flash"
     mock_genai.assert_called_once_with(api_key="k")
 
 
@@ -134,6 +157,17 @@ def test_services_sem_chave_e_sem_tts(tmp_path, monkeypatch):
     assert isinstance(services.tts, NullTTS)
     assert services.voice_output_available is False
     assert services.camera is None
+    services.close()
+
+
+def test_modo_da_ia_abre_sem_chave_e_cicla_entre_local_e_auto(tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
+    services = Services({"camera": {"enabled": False}}, {}, no_tts=True)
+    assert services.llm is not None and services.llm_problem is None
+    assert services.llm_mode_label == "Auto · Local"
+    assert services.cycle_llm_mode() == "local"
+    assert services.llm_mode_label == "Local (Offline)"
+    assert services.cycle_llm_mode() == "auto"
     services.close()
 
 

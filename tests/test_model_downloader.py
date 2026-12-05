@@ -9,6 +9,7 @@ import pytest
 import vision.model_downloader as downloader
 from core.services import Services
 from vision.model_downloader import (
+    DEFAULT_LOCAL_LLM_FILE,
     ModelDownloadError,
     ModelSpec,
     ensure_all_models,
@@ -90,7 +91,19 @@ def test_ensure_all_continua_quando_um_modelo_falha(tmp_path, monkeypatch):
         return io.BytesIO(b"onnx")
 
     monkeypatch.setattr(downloader.urllib.request, "urlopen", fake_urlopen)
-    assert ensure_all_models(specs) == {"ok": True, "ruim": False}
+    assert ensure_all_models(specs, include_local_llm=False) == {"ok": True, "ruim": False}
+
+
+def test_ensure_all_tambem_baixa_o_llm_local(tmp_path, monkeypatch):
+    specs = (ModelSpec("ok", tmp_path / "ok.onnx", "http://exemplo/ok.onnx"),)
+    local = ModelSpec("local", tmp_path / "local.gguf", "http://exemplo/local.gguf")
+
+    def fake_urlopen(url, *, timeout, context):
+        return io.BytesIO(b"gguf")
+
+    monkeypatch.setattr(downloader.urllib.request, "urlopen", fake_urlopen)
+    assert ensure_all_models(specs, local_llm_spec=local) == {"ok": True, "local": True}
+    assert local.path.read_bytes() == b"gguf"
 
 
 async def test_preload_models_baixa_em_segundo_plano():
@@ -108,3 +121,21 @@ async def test_preload_models_respeita_auto_download_false():
         services.preload_models()
     assert services._models_task is None
     download.assert_not_called()
+
+
+async def test_preload_models_inclui_o_llm_local_por_padrao():
+    services = _services()
+    with patch("core.services.ensure_all_models", return_value={}) as download:
+        services.preload_models()
+        await asyncio.wait_for(services._models_task, timeout=1)
+    kwargs = download.call_args.kwargs
+    assert kwargs["include_local_llm"] is True
+    assert kwargs["local_llm_spec"].path.name == DEFAULT_LOCAL_LLM_FILE
+
+
+async def test_preload_models_pode_pular_o_llm_local():
+    services = _services(models={"download_local_llm": False})
+    with patch("core.services.ensure_all_models", return_value={}) as download:
+        services.preload_models()
+        await asyncio.wait_for(services._models_task, timeout=1)
+    assert download.call_args.kwargs["include_local_llm"] is False

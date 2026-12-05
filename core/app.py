@@ -95,6 +95,7 @@ class AppController(QObject):
     menuMessageChanged = Signal()
     fullscreenChanged = Signal()
     keyboardEnabledChanged = Signal()
+    llmModeChanged = Signal()
 
     def __init__(self, app: App, cards: list[dict], *, fullscreen: bool, size: tuple[int, int]):
         super().__init__()
@@ -104,6 +105,9 @@ class AppController(QObject):
         self._size = size
         self._message = ""
         self._keyboard_enabled = app.services.on_screen_keyboard
+        llm = app.services.llm
+        if llm is not None and hasattr(llm, "on_backend_changed"):
+            llm.on_backend_changed = self.llmModeChanged.emit
 
     def _get_modules(self) -> list:
         return self._cards
@@ -125,6 +129,9 @@ class AppController(QObject):
     def _get_keyboard_enabled(self) -> bool:
         return self._keyboard_enabled
 
+    def _get_llm_mode_label(self) -> str:
+        return self._app.services.llm_mode_label
+
     def _set_keyboard_enabled(self, value: bool) -> None:
         if value != self._keyboard_enabled:
             self._keyboard_enabled = value
@@ -145,6 +152,7 @@ class AppController(QObject):
     keyboardEnabled = Property(
         bool, _get_keyboard_enabled, _set_keyboard_enabled, notify=keyboardEnabledChanged
     )
+    llmModeLabel = Property(str, _get_llm_mode_label, notify=llmModeChanged)
     windowWidth = Property(int, _get_width, constant=True)
     windowHeight = Property(int, _get_height, constant=True)
 
@@ -162,6 +170,11 @@ class AppController(QObject):
     @Slot()
     def back(self) -> None:
         self._app.back_to_menu()
+
+    @Slot()
+    def cycleLlmMode(self) -> None:
+        self._app.services.cycle_llm_mode()
+        self.llmModeChanged.emit()
 
     @Slot()
     def quit(self) -> None:

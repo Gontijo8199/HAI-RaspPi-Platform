@@ -26,10 +26,16 @@ from typing import TYPE_CHECKING, Any
 
 from tts.speaker import TTSSpeaker
 from vision.camera import CameraCapture
-from vision.model_downloader import ensure_all_models
+from vision.model_downloader import (
+    DEFAULT_LOCAL_LLM_FILE,
+    DEFAULT_LOCAL_LLM_URL,
+    LOCAL_LLM_SPEC,
+    MODELS_DIR,
+    ModelSpec,
+    ensure_all_models,
+)
 
 if TYPE_CHECKING:
-    from api.llm_client import LLMClient
     from stt.recorder import VoiceRecorder
     from stt.whisper_engine import WhisperEngine
 
@@ -94,6 +100,20 @@ def _has_vertex_key(dotenv: dict[str, str]) -> bool:
     )
 
 
+def _local_llm_enabled(settings: dict) -> bool:
+    return bool(settings.get("local_llm", {}).get("enabled", True))
+
+
+def _local_llm_spec(settings: dict) -> ModelSpec:
+    cfg = settings.get("local_llm", {})
+    file_name = cfg.get("model_file") or DEFAULT_LOCAL_LLM_FILE
+    if file_name == DEFAULT_LOCAL_LLM_FILE:
+        return LOCAL_LLM_SPEC
+    return ModelSpec(
+        "local_llm", MODELS_DIR / file_name, cfg.get("model_url") or DEFAULT_LOCAL_LLM_URL
+    )
+
+
 def load_config(
     settings_path: Path = SETTINGS_PATH, secrets_path: Path = SECRETS_PATH
 ) -> tuple[dict, dict, list[str]]:
@@ -110,7 +130,10 @@ def load_config(
     if problems:
         problems[-1] += " Usando os padrões (copie config/settings.example.toml)."
     secrets = _read_toml(
-        secrets_path, "config/secrets.toml", problems, required=not _has_vertex_key(dotenv)
+        secrets_path,
+        "config/secrets.toml",
+        problems,
+        required=not _has_vertex_key(dotenv) and not _local_llm_enabled(settings),
     )
     return settings, secrets, problems
 
@@ -163,8 +186,8 @@ def build_camera(settings: dict) -> CameraCapture | None:
     )
 
 
-def build_llm(settings: dict, secrets: dict) -> tuple[LLMClient | None, str | None]:
-    """Cria o cliente LLM. Retorna (cliente, None) ou (None, motivo legível)."""
+def build_llm(settings: dict, secrets: dict) -> tuple[Any | None, str | None]:
+    """Cria o cliente LLM híbrido. Retorna (cliente, None) ou (None, motivo legível)."""
     dotenv = _load_dotenv(DOTENV_PATH)
     api_cfg = settings.get("api", {})
     secret_api = secrets.get("api", {})
@@ -175,45 +198,77 @@ def build_llm(settings: dict, secrets: dict) -> tuple[LLMClient | None, str | No
         or dotenv.get("GEMINI_API_KEY")
         or secret_api.get("key", "")
     )
-    if not api_key:
-        return None, (
-            "Chave da API não configurada: defina VERTEX_API_KEY no .env "
-            "(veja .env.example) ou [api] key em config/secrets.toml."
-        )
-    project = (
-        os.environ.get("VERTEX_PROJECT")
-        or dotenv.get("VERTEX_PROJECT")
-        or api_cfg.get("project")
-        or secret_api.get("project")
-        or DEFAULT_VERTEX_PROJECT
-    )
-    location = (
-        os.environ.get("VERTEX_LOCATION")
-        or dotenv.get("VERTEX_LOCATION")
-        or api_cfg.get("location")
-        or secret_api.get("location")
-        or DEFAULT_VERTEX_LOCATION
-    )
-    try:
-        from api.llm_client import LLMClient
+    local_cfg = settings.get("local_llm", {})
+    local_enabled = _local_llm_enabled(settings)
 
-        timeout = float(api_cfg.get("timeout_s", 30.0))
-        image_model = api_cfg.get("image_model") or DEFAULT_IMAGE_MODEL
-        fast_model = api_cfg.get("fast_model") or DEFAULT_FAST_MODEL
-        client = LLMClient(
-            api_key=api_key,
-            model=api_cfg.get("model") or DEFAULT_MODEL,
-            timeout=timeout,
-            image_model=image_model,
-            fast_model=fast_model,
-            vertexai=bool(api_cfg.get("vertexai", True)),
-            project=project,
-            location=location,
+    local = None
+    if local_enabled:
+        try:
+            from api.local_llm import LocalLLMClient
+
+            spec = _local_llm_spec(settings)
+            local = LocalLLMClient(
+                model_path=spec.path,
+                model_url=spec.url,
+                n_ctx=int(local_cfg.get("n_ctx", 2048)),
+                n_threads=int(local_cfg.get("n_threads", 4)),
+            )
+        except Exception as exc:
+            logger.warning("Modo offline indisponível: %s", type(exc).__name__)
+
+    cloud = None
+    if api_key:
+        project = (
+            os.environ.get("VERTEX_PROJECT")
+            or dotenv.get("VERTEX_PROJECT")
+            or api_cfg.get("project")
+            or secret_api.get("project")
+            or DEFAULT_VERTEX_PROJECT
         )
-        return client, None
-    except Exception as exc:
-        logger.error("Falha ao criar o cliente LLM: %s", type(exc).__name__)
-        return None, f"Não consegui iniciar o cliente da IA ({type(exc).__name__})."
+        location = (
+            os.environ.get("VERTEX_LOCATION")
+            or dotenv.get("VERTEX_LOCATION")
+            or api_cfg.get("location")
+            or secret_api.get("location")
+            or DEFAULT_VERTEX_LOCATION
+        )
+        try:
+            from api.llm_client import LLMClient
+
+            timeout = float(api_cfg.get("timeout_s", 30.0))
+            image_model = api_cfg.get("image_model") or DEFAULT_IMAGE_MODEL
+            fast_model = api_cfg.get("fast_model") or DEFAULT_FAST_MODEL
+            cloud = LLMClient(
+                api_key=api_key,
+                model=api_cfg.get("model") or DEFAULT_MODEL,
+                timeout=timeout,
+                image_model=image_model,
+                fast_model=fast_model,
+                vertexai=bool(api_cfg.get("vertexai", True)),
+                project=project,
+                location=location,
+            )
+        except Exception as exc:
+            logger.error("Falha ao criar o cliente LLM: %s", type(exc).__name__)
+
+    if cloud is None and local is None:
+        if not api_key:
+            motivo = (
+                "Chave da API não configurada: defina VERTEX_API_KEY no .env "
+                "(veja .env.example) ou [api] key em config/secrets.toml."
+            )
+            if local_enabled:
+                motivo += " O modo offline também não pôde ser iniciado."
+            return None, motivo
+        return None, "Não consegui iniciar o cliente da IA."
+    mode = local_cfg.get("mode", "auto")
+    if local is None and mode == "local":
+        mode = "auto"
+    if cloud is None and mode == "cloud":
+        mode = "auto"
+    from api.hybrid_llm import HybridLLMClient
+
+    return HybridLLMClient(cloud=cloud, local=local, mode=mode), None
 
 
 class Services:
@@ -247,7 +302,12 @@ class Services:
         self.camera = build_camera(settings)
         # Preferência de interface lida pelos módulos que têm campos de texto.
         self.on_screen_keyboard = bool(settings.get("display", {}).get("on_screen_keyboard", True))
-        self._auto_download_models = bool(settings.get("models", {}).get("auto_download", True))
+        models_cfg = settings.get("models", {})
+        self._auto_download_models = bool(models_cfg.get("auto_download", True))
+        self._local_llm_spec = _local_llm_spec(settings)
+        self._include_local_llm = _local_llm_enabled(settings) and bool(
+            models_cfg.get("download_local_llm", True)
+        )
         self._asr: WhisperEngine | None = None
         self._asr_task: asyncio.Task | None = None
         self._preload_task: asyncio.Task | None = None
@@ -256,6 +316,14 @@ class Services:
     @property
     def voice_output_available(self) -> bool:
         return not isinstance(self.tts, NullTTS)
+
+    @property
+    def llm_mode_label(self) -> str:
+        return getattr(self.llm, "status_label", "") if self.llm is not None else ""
+
+    def cycle_llm_mode(self) -> str:
+        cycle = getattr(self.llm, "cycle_mode", None)
+        return cycle() if callable(cycle) else ""
 
     async def get_asr(self) -> WhisperEngine:
         """WhisperEngine compartilhado, carregado na primeira chamada (em thread).
@@ -304,7 +372,12 @@ class Services:
             return
 
         self._models_task = asyncio.get_running_loop().create_task(
-            asyncio.to_thread(ensure_all_models), name="models-download"
+            asyncio.to_thread(
+                ensure_all_models,
+                include_local_llm=self._include_local_llm,
+                local_llm_spec=self._local_llm_spec,
+            ),
+            name="models-download",
         )
         logger.info("Verificando os modelos locais.")
 
@@ -329,6 +402,9 @@ class Services:
         """Encerra o que tem thread/processo próprio. Idempotente."""
         if self.llm is not None:
             self.llm.cancel_stream()
+            close = getattr(self.llm, "close", None)
+            if callable(close):
+                close()
         self.tts.stop_speaking()
         self.tts.shutdown()
         for task in (self._preload_task, self._asr_task, self._models_task):

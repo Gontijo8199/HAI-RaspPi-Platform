@@ -26,11 +26,25 @@ Item {
         anchors.bottomMargin: 20
         spacing: 12
 
-        Label {
-            text: "Escolha uma atividade"
-            font.pixelSize: theme.title
-            font.bold: true
-            color: theme.text
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                text: "Escolha uma atividade"
+                font.pixelSize: theme.title
+                font.bold: true
+                color: theme.text
+            }
+
+            HaiButton {
+                objectName: "llmModeButton"
+                kind: "secondary"
+                text: app.llmModeLabel
+                visible: app.llmModeLabel !== ""
+                onClicked: app.cycleLlmMode()
+            }
         }
 
         Flickable {

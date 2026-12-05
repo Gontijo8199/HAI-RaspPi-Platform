@@ -29,6 +29,8 @@ onnxruntime>=1.14
 # LLM
 # <3: a 3.x trocou o httpx (importado em api/llm_client.py) pelo httpx2 e nunca foi testada.
 google-genai>=1.0.0,<3
+# Modo offline: roda o Gemma 3 1B localmente como GGUF (api/local_llm.py).
+llama-cpp-python>=0.3.0
 
 # TTS
 pyttsx3>=2.90

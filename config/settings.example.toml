@@ -16,6 +16,16 @@ vertexai = true
 project = "gen-lang-client-0575378482"
 location = "us-central1"
 
+[local_llm]
+# Modelo local (Gemma 3 1B em GGUF) usado quando não há internet.
+# enabled = false volta ao comportamento antigo: LLM só na nuvem.
+enabled = true
+mode = "auto"                 # auto | cloud | local
+model_file = "gemma-3-1b-it-qat-Q4_0.gguf"
+model_url = "https://huggingface.co/bartowski/google_gemma-3-1b-it-qat-GGUF/resolve/main/google_gemma-3-1b-it-qat-Q4_0.gguf"
+n_ctx = 2048
+n_threads = 4
+
 [stt]
 language = "pt"
 whisper_model = "small"          # tiny | base | small | medium | large-v3
@@ -66,6 +76,8 @@ open_single_module = false
 # Baixa automaticamente na primeira execução (precisa de internet) os modelos
 # ONNX que faltam em models/. Nas execuções seguintes nada é baixado de novo.
 auto_download = true
+# Baixa também o modelo GGUF do modo offline. false evita o download de ~1 GB.
+download_local_llm = true
 
 [camera]
 enabled = true

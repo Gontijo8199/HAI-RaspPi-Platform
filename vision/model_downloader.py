@@ -59,6 +59,13 @@ MODEL_SPECS: tuple[ModelSpec, ...] = (
     ),
 )
 
+DEFAULT_LOCAL_LLM_FILE = "gemma-3-1b-it-qat-Q4_0.gguf"
+DEFAULT_LOCAL_LLM_URL = (
+    "https://huggingface.co/bartowski/google_gemma-3-1b-it-qat-GGUF/"
+    "resolve/main/google_gemma-3-1b-it-qat-Q4_0.gguf"
+)
+LOCAL_LLM_SPEC = ModelSpec("gemma_3_1b", MODELS_DIR / DEFAULT_LOCAL_LLM_FILE, DEFAULT_LOCAL_LLM_URL)
+
 _locks: dict[Path, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
@@ -116,10 +123,18 @@ def ensure_model(path: Path, url: str, *, timeout_s: float = 120.0) -> Path:
     return path
 
 
-def ensure_all_models(specs: Sequence[ModelSpec] = MODEL_SPECS) -> dict[str, bool]:
+def ensure_all_models(
+    specs: Sequence[ModelSpec] = MODEL_SPECS,
+    *,
+    include_local_llm: bool = True,
+    local_llm_spec: ModelSpec = LOCAL_LLM_SPEC,
+) -> dict[str, bool]:
     """Baixa o que falta, sem interromper os demais se um modelo falhar."""
     result: dict[str, bool] = {}
-    for spec in specs:
+    selected = list(specs)
+    if include_local_llm:
+        selected.append(local_llm_spec)
+    for spec in selected:
         try:
             ensure_model(spec.path, spec.url)
             result[spec.name] = True

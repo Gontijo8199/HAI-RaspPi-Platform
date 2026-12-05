@@ -79,6 +79,21 @@ async def test_menu_lista_os_modulos_registrados_na_ordem(make_app):
     assert find(app.window, "menuMessage") is None  # sem problema, sem aviso
 
 
+async def test_botao_do_modo_da_ia_troca_entre_nuvem_e_local(make_app):
+    app = make_app()
+    await pump()
+    button = find(app.window, "llmModeButton")
+    assert button is not None
+    assert label(button) == "Auto · Nuvem"
+
+    click(app.window, button)
+    await pump()
+
+    assert app.services.llm_cycles == 1
+    assert app.services.llm_mode == "local"
+    assert label(find(app.window, "llmModeButton")) == "Local (Offline)"
+
+
 async def test_problema_de_configuracao_aparece_no_menu(make_app):
     app = make_app(llm_problem="Falta a chave da API: crie config/secrets.toml.")
     await pump()
