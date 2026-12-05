@@ -35,7 +35,7 @@ Mais documentação
 | Respostas da IA | internet e `[api] key` em `config/secrets.toml` |
 | Entrada por voz | microfone; o modelo Whisper é baixado na primeira vez e depois funciona offline |
 | Fotos | webcam em `[camera] device` |
-| Treinar reconhecedor | modelo MobileNetV2: baixe uma vez com `python -m modules.treinar_imagem.embedder --download` (≈14 MB) |
+| Treinar reconhecedor | modelo MobileNetV2 baixado automaticamente na primeira execução (≈14 MB) |
 | Resposta em voz | saída de áudio e Piper (ou espeak-ng) |
 
 Sem chave da API, o chat aparece como indisponível no menu e o resto da

@@ -49,7 +49,17 @@ open_single_module = false
 # (REGISTRY). O módulo de exemplo vem desligado.
 # chat = true
 # treinar_imagem = true
+# segmentar_imagem = true
+# detectar_objetos = true
 # gerar_imagem = true
+# difusao = true
+# proxima_palavra = true
+# peixe_lixo = true
+# escrita_manual = true
+# arvore_decisao = true
+# reinforcement_learning = true
+# ferramentas_llm = true
+# contra_agente = true
 # exemplo = true
 
 [models]

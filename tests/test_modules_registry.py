@@ -25,7 +25,12 @@ def test_padrao_usa_o_estado_do_registro():
 def test_settings_ativa_e_desativa_modulos():
     services = FakeServices()
     services.settings = {"modules": {"exemplo": True, "chat": False}}
-    assert ids(build_modules(services)) == ["treinar_imagem", "gerar_imagem", "exemplo"]
+    esperados = [
+        mid
+        for mid, (_f, ativo) in REGISTRY.items()
+        if (ativo and mid != "chat") or mid == "exemplo"
+    ]
+    assert ids(build_modules(services)) == esperados
 
 
 def test_selecao_explicita_mantem_a_ordem_do_registro():

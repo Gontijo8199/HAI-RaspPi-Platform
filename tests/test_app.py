@@ -19,6 +19,7 @@ from qthelpers import (
 )
 
 from core.app import short_reason
+from modules import REGISTRY
 from modules.base import Module
 from modules.chat import ChatModule
 from modules.exemplo import ExampleModule
@@ -74,7 +75,7 @@ async def test_menu_lista_os_modulos_registrados_na_ordem(make_app):
     app = make_app()
     await pump()
     cards = [i.objectName() for i in find_all(app.window, "card_")]
-    assert cards == ["card_chat", "card_treinar_imagem", "card_gerar_imagem", "card_exemplo"]
+    assert cards == [f"card_{mid}" for mid in REGISTRY]
     assert find(app.window, "menuMessage") is None  # sem problema, sem aviso
 
 
@@ -212,6 +213,35 @@ async def test_navegacao_repetida_nao_acumula_recursos(make_app):
     assert len(app.services.recorders) == 6
     assert all(r.opened == 1 and r.closed == 1 for r in app.services.recorders)
     assert app.services.llm.resets == 12  # entrada e saída: conversa nunca sobrevive
+
+
+async def test_todos_os_modulos_novos_abrem_e_saem_sem_vazamento(make_app):
+    app = make_app()
+    await pump()
+    novos = [
+        "segmentar_imagem",
+        "detectar_objetos",
+        "difusao",
+        "proxima_palavra",
+        "peixe_lixo",
+        "escrita_manual",
+        "arvore_decisao",
+        "reinforcement_learning",
+        "ferramentas_llm",
+        "contra_agente",
+    ]
+    for module_id in novos:
+        module = next(m for m in app.modules if m.id == module_id)
+        assert await app.enter_module(module)
+        await pump(0.2)
+        assert depth(app) == 2
+        assert app.active is module
+        await app.leave_module()
+        await pump(0.3)
+        assert depth(app) == 1
+        assert app.active is None
+        assert images.stored() == 0
+        assert module.controller is None
 
 
 async def test_toque_duplo_no_cartao_abre_uma_vez(make_app):

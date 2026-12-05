@@ -42,10 +42,70 @@ def _treinar_imagem(services: Services) -> Module:
     return TrainerModule(services)
 
 
+def _segmentar_imagem(services: Services) -> Module:
+    from modules.segmentar_imagem import SegmenterModule
+
+    return SegmenterModule(services)
+
+
+def _detectar_objetos(services: Services) -> Module:
+    from modules.detectar_objetos import ObjectDetectorModule
+
+    return ObjectDetectorModule(services)
+
+
 def _gerar_imagem(services: Services) -> Module:
     from modules.gerar_imagem import ImageGenModule
 
     return ImageGenModule(services)
+
+
+def _difusao(services: Services) -> Module:
+    from modules.difusao import DiffusionModule
+
+    return DiffusionModule(services)
+
+
+def _proxima_palavra(services: Services) -> Module:
+    from modules.proxima_palavra import NextWordModule
+
+    return NextWordModule(services)
+
+
+def _peixe_lixo(services: Services) -> Module:
+    from modules.peixe_lixo import FishTrashModule
+
+    return FishTrashModule(services)
+
+
+def _escrita_manual(services: Services) -> Module:
+    from modules.escrita_manual import HandwritingModule
+
+    return HandwritingModule(services)
+
+
+def _arvore_decisao(services: Services) -> Module:
+    from modules.arvore_decisao import DecisionTreeModule
+
+    return DecisionTreeModule(services)
+
+
+def _reinforcement_learning(services: Services) -> Module:
+    from modules.reinforcement_learning import RLModule
+
+    return RLModule(services)
+
+
+def _ferramentas_llm(services: Services) -> Module:
+    from modules.ferramentas_llm import ToolsLabModule
+
+    return ToolsLabModule(services)
+
+
+def _contra_agente(services: Services) -> Module:
+    from modules.contra_agente import VsAgentModule
+
+    return VsAgentModule(services)
 
 
 def _exemplo(services: Services) -> Module:
@@ -58,7 +118,17 @@ def _exemplo(services: Services) -> Module:
 REGISTRY: dict[str, tuple[Callable[[Services], Module], bool]] = {
     "chat": (_chat, True),
     "treinar_imagem": (_treinar_imagem, True),
+    "segmentar_imagem": (_segmentar_imagem, True),
+    "detectar_objetos": (_detectar_objetos, True),
     "gerar_imagem": (_gerar_imagem, True),
+    "difusao": (_difusao, True),
+    "proxima_palavra": (_proxima_palavra, True),
+    "peixe_lixo": (_peixe_lixo, True),
+    "escrita_manual": (_escrita_manual, True),
+    "arvore_decisao": (_arvore_decisao, True),
+    "reinforcement_learning": (_reinforcement_learning, True),
+    "ferramentas_llm": (_ferramentas_llm, True),
+    "contra_agente": (_contra_agente, True),
     "exemplo": (_exemplo, False),
 }
 
