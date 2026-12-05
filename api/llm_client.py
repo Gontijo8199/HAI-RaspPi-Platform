@@ -1,8 +1,9 @@
 import asyncio
 import contextlib
 import logging
+import math
 import threading
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from typing import Any
 
 import httpx
@@ -33,11 +34,11 @@ def describe_error(exc: BaseException) -> str:
         code = exc.code or 0
         texto = str(exc).lower()
         if code in (401, 403) or "api key" in texto or "api_key" in texto:
-            return "A chave da API foi recusada. Confira config/secrets.toml."
+            return "A chave da API foi recusada. Confira o .env ou o config/secrets.toml."
         if code == 402:
             return (
                 "Os créditos da conta da IA acabaram. Peça ao professor para recarregar "
-                "no Google AI Studio."
+                "no Google Cloud (Vertex AI)."
             )
         if code == 429:
             return "Limite de uso da IA atingido. Espere um pouco e tente de novo."
@@ -131,14 +132,27 @@ class LLMClient:
     def __init__(
         self,
         api_key: str,
-        model: str = "gemma-4-26b-a4b-it",
+        model: str = "gemini-2.5-flash",
         timeout: float = 30.0,
         image_model: str = "gemini-2.5-flash-image",
+        fast_model: str = "gemini-2.5-flash-lite",
+        vertexai: bool = True,
+        project: str | None = None,
+        location: str | None = None,
     ):
         self.model = model
         self.image_model = image_model
+        self.fast_model = fast_model
         self.timeout = timeout
-        self._client = genai.Client(api_key=api_key)
+        if vertexai:
+            self._client = genai.Client(
+                vertexai=True,
+                project=project,
+                location=location,
+                api_key=api_key,
+            )
+        else:
+            self._client = genai.Client(api_key=api_key)
         self._chat = self._nova_sessao()
         # Evento da stream em andamento — usado por cancel_stream() para
         # interromper a thread de rede imediatamente (botão Parar, saída do módulo).
@@ -225,6 +239,116 @@ class LLMClient:
             if part.inline_data is not None and part.inline_data.data:
                 return part.inline_data.data
         raise LLMError("A IA não devolveu uma imagem. Tente descrever de outro jeito.")
+
+    async def next_token_probs(
+        self, text: str, temperature: float = 1.0, top_k: int = 5
+    ) -> list[tuple[str, float]]:
+        """Probabilidades da próxima palavra depois de `text`, normalizadas em [0, 1]."""
+        try:
+            response = await asyncio.wait_for(
+                self._client.aio.models.generate_content(
+                    model=self.fast_model,
+                    contents=text,
+                    config=types.GenerateContentConfig(
+                        system_instruction=(
+                            "Continue o texto do aluno com a próxima palavra. Responda apenas "
+                            "com a palavra, sem repetir o texto e sem markdown."
+                        ),
+                        response_logprobs=True,
+                        logprobs=top_k,
+                        max_output_tokens=6,
+                        temperature=temperature,
+                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                    ),
+                ),
+                timeout=self.timeout,
+            )
+        except Exception as exc:
+            logger.error(
+                "Erro ao obter probabilidades: %s %s",
+                type(exc).__name__,
+                getattr(exc, "code", "") or "",
+            )
+            raise LLMError(describe_error(exc)) from exc
+
+        candidates: list[types.LogprobsResultCandidate] = []
+        if response.candidates:
+            logprobs = response.candidates[0].logprobs_result
+            if logprobs is not None and logprobs.top_candidates:
+                candidates = logprobs.top_candidates[0].candidates or []
+        probabilities: dict[str, float] = {}
+        for candidate in candidates:
+            token = (candidate.token or "").strip()
+            if not token or candidate.log_probability is None:
+                continue
+            probabilities[token] = probabilities.get(token, 0.0) + math.exp(
+                candidate.log_probability
+            )
+        items = sorted(probabilities.items(), key=lambda item: item[1], reverse=True)[:top_k]
+        total = sum(probability for _token, probability in items)
+        if not items or total <= 0:
+            raise LLMError("A IA não devolveu probabilidades para a próxima palavra.")
+        return [(token, probability / total) for token, probability in items]
+
+    async def generate_with_tools(
+        self,
+        prompt: str,
+        tool_declarations: list[dict[str, Any]],
+        tool_executor: Callable[[str, dict[str, Any]], str],
+        system_instruction: str = "",
+        max_steps: int = 6,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Conversa com o modelo executando as ferramentas pedidas, passo a passo."""
+        tools = None
+        if tool_declarations:
+            declarations = [types.FunctionDeclaration(**item) for item in tool_declarations]
+            tools = types.Tool(function_declarations=declarations)
+        contents: list[types.Content] = [
+            types.Content(role="user", parts=[types.Part(text=prompt)])
+        ]
+        steps: list[dict[str, Any]] = []
+        final_text = ""
+        try:
+            for _ in range(max_steps):
+                config = types.GenerateContentConfig(
+                    thinking_config=types.ThinkingConfig(thinking_budget=0),
+                    tools=[tools] if tools is not None else None,
+                    system_instruction=system_instruction or None,
+                )
+                response = await asyncio.wait_for(
+                    self._client.aio.models.generate_content(
+                        model=self.model,
+                        contents=contents,
+                        config=config,
+                    ),
+                    timeout=self.timeout,
+                )
+                calls = response.function_calls or []
+                if not calls:
+                    return response.text or "", steps
+                if not response.candidates or response.candidates[0].content is None:
+                    raise LLMError("A IA não devolveu uma resposta válida.")
+                contents.append(response.candidates[0].content)
+                response_parts: list[types.Part] = []
+                for call in calls:
+                    args = dict(call.args or {})
+                    steps.append({"type": "tool_call", "name": call.name, "args": args})
+                    result = tool_executor(call.name, args)
+                    steps.append({"type": "tool_result", "name": call.name, "result": result})
+                    response_parts.append(
+                        types.Part.from_function_response(
+                            name=call.name, response={"result": result}
+                        )
+                    )
+                contents.append(types.Content(role="user", parts=response_parts))
+        except Exception as exc:
+            logger.error(
+                "Erro ao gerar com ferramentas: %s %s",
+                type(exc).__name__,
+                getattr(exc, "code", "") or "",
+            )
+            raise LLMError(describe_error(exc)) from exc
+        return final_text, steps
 
     def cancel_stream(self) -> None:
         """Interrompe o stream em andamento na camada de rede.

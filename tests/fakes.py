@@ -11,7 +11,9 @@ from vision.image import CapturedImage
 
 
 class FakeLLM:
-    def __init__(self, tokens=("Olá! ", "Tudo bem."), error=None):
+    def __init__(
+        self, tokens=("Olá! ", "Tudo bem."), error=None, token_probs=None, tools_result=None
+    ):
         self.tokens = list(tokens)
         self.error = error
         self.gate: asyncio.Event | None = None
@@ -19,6 +21,12 @@ class FakeLLM:
         self.resets = 0
         self.cancels = 0
         self.image_prompts: list[str] = []
+        self.token_probs = (
+            list(token_probs) if token_probs is not None else [("soma", 0.6), ("resultado", 0.4)]
+        )
+        self.tools_result = tools_result if tools_result is not None else ("Resposta final.", [])
+        self.prob_requests: list[tuple[str, float, int]] = []
+        self.tool_requests: list[tuple] = []
 
     async def generate_image(self, prompt):
         self.image_prompts.append(prompt)
@@ -42,6 +50,25 @@ class FakeLLM:
             yield token
         if self.error is not None:
             raise self.error
+
+    async def next_token_probs(self, text, temperature=1.0, top_k=5):
+        self.prob_requests.append((text, temperature, top_k))
+        if self.error is not None:
+            raise self.error
+        return self.token_probs[:top_k]
+
+    async def generate_with_tools(
+        self,
+        prompt,
+        tool_declarations,
+        tool_executor,
+        system_instruction="",
+        max_steps=6,
+    ):
+        self.tool_requests.append((prompt, tool_declarations, system_instruction, max_steps))
+        if self.error is not None:
+            raise self.error
+        return self.tools_result
 
 
 class FakeTTS:

@@ -535,7 +535,7 @@ async def test_microfone_mudo_nao_chama_o_whisper(parts):
 def test_nivel_de_audio():
     from fakes import SPEECH_PCM
 
-    from modules.chat.session import SILENCE_RMS, audio_level
+    from stt.recorder import SILENCE_RMS, audio_level
 
     assert audio_level(b"") == 0.0
     assert audio_level(b"\x00\x00" * 100) == 0.0

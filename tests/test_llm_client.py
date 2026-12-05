@@ -1,6 +1,26 @@
-from unittest.mock import MagicMock, patch
+import asyncio
+import math
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+
+@patch("google.genai.Client")
+def test_init_vertex_ai_passa_projeto_e_local(mock_genai):
+    from api.llm_client import LLMClient
+
+    LLMClient(api_key="chave", project="projeto", location="regiao")
+    mock_genai.assert_called_once_with(
+        vertexai=True, project="projeto", location="regiao", api_key="chave"
+    )
+
+
+@patch("google.genai.Client")
+def test_init_sem_vertex_ai_usa_api_key(mock_genai):
+    from api.llm_client import LLMClient
+
+    LLMClient(api_key="chave", vertexai=False)
+    mock_genai.assert_called_once_with(api_key="chave")
 
 
 @patch("google.genai.Client")
@@ -252,7 +272,8 @@ def test_describe_error_traduz_erros_da_api():
     def api_error(code, message="x"):
         return errors.APIError(code, {"error": {"code": code, "message": message}})
 
-    assert "chave" in describe_error(api_error(401))
+    mensagem = describe_error(api_error(401))
+    assert "chave" in mensagem and ".env" in mensagem and "secrets.toml" in mensagem
     assert "chave" in describe_error(api_error(400, "API key not valid"))
     assert "Limite" in describe_error(api_error(429))
     assert "problemas" in describe_error(api_error(503))
@@ -330,4 +351,269 @@ def test_creditos_esgotados_tem_mensagem_propria():
     from api.llm_client import describe_error
 
     exc = errors.ClientError(402, {"error": {"status": "RESOURCE_EXHAUSTED", "message": "x"}})
-    assert "créditos" in describe_error(exc)
+    mensagem = describe_error(exc)
+    assert "créditos" in mensagem and "Vertex AI" in mensagem
+
+
+# ---------- Próxima palavra (logprobs) ----------
+
+
+def _logprobs_response(*pairs):
+    from google.genai import types
+
+    candidates = [
+        types.LogprobsResultCandidate(token=token, log_probability=math.log(probability))
+        for token, probability in pairs
+    ]
+    return types.GenerateContentResponse(
+        candidates=[
+            types.Candidate(
+                logprobs_result=types.LogprobsResult(
+                    top_candidates=[types.LogprobsResultTopCandidates(candidates=candidates)]
+                )
+            )
+        ]
+    )
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_next_token_probs_normaliza_e_usa_o_modelo_rapido(mock_genai):
+    from api.llm_client import LLMClient
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(
+        return_value=_logprobs_response((" soma", 0.8), (" resultado", 0.2), ("", 0.5))
+    )
+    client = LLMClient(api_key="k", fast_model="rapido")
+
+    probs = await client.next_token_probs("2 + 2 =", temperature=0.2, top_k=2)
+
+    assert probs == [("soma", pytest.approx(0.8)), ("resultado", pytest.approx(0.2))]
+    kwargs = models.generate_content.call_args.kwargs
+    assert kwargs["model"] == "rapido"
+    config = kwargs["config"]
+    assert config.response_logprobs is True
+    assert config.logprobs == 2
+    assert config.max_output_tokens == 6
+    assert config.temperature == 0.2
+    assert config.thinking_config.thinking_budget == 0
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_next_token_probs_deduplica_tokens_iguais_e_normaliza(mock_genai):
+    from api.llm_client import LLMClient
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(
+        return_value=_logprobs_response(
+            (" azul", 0.5), ("azul", 0.2), ("verde", 0.3), ("amarelo", 0.1)
+        )
+    )
+    client = LLMClient(api_key="k")
+
+    probs = await client.next_token_probs("a cor do céu é", top_k=2)
+
+    assert probs == [("azul", pytest.approx(0.7)), ("verde", pytest.approx(0.3))]
+    assert sum(probability for _token, probability in probs) == pytest.approx(1.0)
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_next_token_probs_timeout_vira_llmerror(mock_genai):
+    from api.llm_client import LLMClient, LLMError
+
+    async def lento(**_kwargs):
+        await asyncio.Event().wait()
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = lento
+    client = LLMClient(api_key="k", timeout=0.01)
+
+    with pytest.raises(LLMError, match="demorou"):
+        await client.next_token_probs("texto")
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_next_token_probs_sem_candidatos_vira_llmerror(mock_genai):
+    from google.genai import types
+
+    from api.llm_client import LLMClient, LLMError
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(return_value=types.GenerateContentResponse(candidates=[]))
+    client = LLMClient(api_key="k")
+
+    with pytest.raises(LLMError, match="probabilidades"):
+        await client.next_token_probs("texto")
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_next_token_probs_com_erro_de_rede_vira_llmerror(mock_genai):
+    from api.llm_client import LLMClient, LLMError
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(side_effect=OSError("rede"))
+    client = LLMClient(api_key="k")
+
+    with pytest.raises(LLMError, match="Sem conexão"):
+        await client.next_token_probs("texto")
+
+
+# ---------- Ferramentas ----------
+
+
+def _tool_call_response(name, args):
+    from google.genai import types
+
+    return types.GenerateContentResponse(
+        candidates=[
+            types.Candidate(
+                content=types.Content(
+                    role="model",
+                    parts=[types.Part(function_call=types.FunctionCall(name=name, args=args))],
+                )
+            )
+        ]
+    )
+
+
+def _text_response(text):
+    from google.genai import types
+
+    return types.GenerateContentResponse(
+        candidates=[
+            types.Candidate(content=types.Content(role="model", parts=[types.Part(text=text)]))
+        ]
+    )
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_generate_with_tools_executa_e_devolve_o_texto_final(mock_genai):
+    from api.llm_client import LLMClient
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(
+        side_effect=[
+            _tool_call_response("somar", {"a": 2, "b": 3}),
+            _text_response("O resultado é 5."),
+        ]
+    )
+    declarations = [
+        {
+            "name": "somar",
+            "description": "Soma dois números.",
+            "parameters": {
+                "type": "object",
+                "properties": {"a": {"type": "number"}, "b": {"type": "number"}},
+            },
+        }
+    ]
+    executadas = []
+
+    def executor(name, args):
+        executadas.append((name, args))
+        return "5"
+
+    client = LLMClient(api_key="k", model="modelo-x")
+    texto, steps = await client.generate_with_tools(
+        "quanto é 2 + 3?", declarations, executor, system_instruction="Use as ferramentas."
+    )
+
+    assert texto == "O resultado é 5."
+    assert executadas == [("somar", {"a": 2, "b": 3})]
+    assert steps == [
+        {"type": "tool_call", "name": "somar", "args": {"a": 2, "b": 3}},
+        {"type": "tool_result", "name": "somar", "result": "5"},
+    ]
+    primeira = models.generate_content.call_args_list[0].kwargs
+    assert primeira["model"] == "modelo-x"
+    assert primeira["config"].system_instruction == "Use as ferramentas."
+    assert primeira["config"].thinking_config.thinking_budget == 0
+    declaracao = primeira["config"].tools[0].function_declarations[0]
+    assert declaracao.name == "somar"
+    assert declaracao.description == "Soma dois números."
+    segunda = models.generate_content.call_args_list[1].kwargs
+    resposta = segunda["contents"][-1].parts[0].function_response
+    assert resposta.name == "somar"
+    assert resposta.response == {"result": "5"}
+
+
+def _tool_calls_response(*calls):
+    from google.genai import types
+
+    parts = [
+        types.Part(function_call=types.FunctionCall(name=name, args=args)) for name, args in calls
+    ]
+    return types.GenerateContentResponse(
+        candidates=[types.Candidate(content=types.Content(role="model", parts=parts))]
+    )
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_generate_with_tools_agrupa_chamadas_paralelas_num_unico_turno(mock_genai):
+    from api.llm_client import LLMClient
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(
+        side_effect=[
+            _tool_calls_response(("somar", {"a": 2, "b": 3}), ("multiplicar", {"a": 2, "b": 3})),
+            _text_response("Pronto."),
+        ]
+    )
+
+    def executor(_name, _args):
+        return "6"
+
+    client = LLMClient(api_key="k")
+    texto, steps = await client.generate_with_tools("calcule", [], executor)
+
+    assert texto == "Pronto."
+    assert steps == [
+        {"type": "tool_call", "name": "somar", "args": {"a": 2, "b": 3}},
+        {"type": "tool_result", "name": "somar", "result": "6"},
+        {"type": "tool_call", "name": "multiplicar", "args": {"a": 2, "b": 3}},
+        {"type": "tool_result", "name": "multiplicar", "result": "6"},
+    ]
+    contents = models.generate_content.call_args_list[1].kwargs["contents"]
+    ultimo = contents[-1]
+    assert ultimo.role == "user"
+    assert [part.function_response.name for part in ultimo.parts] == ["somar", "multiplicar"]
+    assert [part.function_response.response for part in ultimo.parts] == [
+        {"result": "6"},
+        {"result": "6"},
+    ]
+    assert contents[-2].role == "model"
+    assert len([content for content in contents if content.role == "user"]) == 2
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_generate_with_tools_sem_declaracoes_nao_envia_ferramentas(mock_genai):
+    from api.llm_client import LLMClient
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(return_value=_text_response("Pronto."))
+    client = LLMClient(api_key="k")
+
+    texto, steps = await client.generate_with_tools("oi", [], lambda _name, _args: "")
+    assert (texto, steps) == ("Pronto.", [])
+    assert models.generate_content.call_args.kwargs["config"].tools is None
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_generate_with_tools_com_erro_vira_llmerror(mock_genai):
+    from api.llm_client import LLMClient, LLMError
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(side_effect=OSError("rede"))
+    client = LLMClient(api_key="k")
+
+    with pytest.raises(LLMError, match="Sem conexão"):
+        await client.generate_with_tools("oi", [], lambda _name, _args: "")

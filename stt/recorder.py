@@ -16,9 +16,24 @@ import contextlib
 import logging
 from collections.abc import Callable
 
+import numpy as np
+
 from .audio_stream import MicrophoneStream
 
 logger = logging.getLogger(__name__)
+
+SILENCE_RMS = 1e-4
+
+
+def audio_level(pcm: bytes) -> float:
+    """RMS do PCM-16 mono, normalizado (0 = silêncio digital)."""
+    samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+    return float(np.sqrt(np.mean(samples * samples))) if samples.size else 0.0
+
+
+def has_speech(pcm: bytes) -> bool:
+    """True se o áudio tem sinal acima do ruído de fundo (não é microfone mudo)."""
+    return audio_level(pcm) >= SILENCE_RMS
 
 
 class MicrophoneError(RuntimeError):

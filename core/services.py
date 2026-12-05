@@ -37,21 +37,46 @@ logger = logging.getLogger(__name__)
 CONFIG_DIR = Path(__file__).parent.parent / "config"
 SETTINGS_PATH = CONFIG_DIR / "settings.toml"
 SECRETS_PATH = CONFIG_DIR / "secrets.toml"
+DOTENV_PATH = CONFIG_DIR.parent / ".env"
 
-DEFAULT_MODEL = "gemma-4-26b-a4b-it"
+DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_FAST_MODEL = "gemini-2.5-flash-lite"
 DEFAULT_IMAGE_MODEL = "gemini-2.5-flash-image"
+DEFAULT_VERTEX_PROJECT = "gen-lang-client-0575378482"
+DEFAULT_VERTEX_LOCATION = "us-central1"
 
 
 class SpeechUnavailable(RuntimeError):
     """O reconhecimento de voz (Whisper) não pôde ser carregado."""
 
 
-def _read_toml(path: Path, label: str, problems: list[str]) -> dict:
+def _load_dotenv(path: Path) -> dict[str, str]:
+    """Lê um .env simples (KEY=VALUE), sem dependência externa."""
+    values: dict[str, str] = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return values
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key:
+            values[key] = value
+    return values
+
+
+def _read_toml(path: Path, label: str, problems: list[str], *, required: bool = True) -> dict:
     try:
         with open(path, "rb") as f:
             return tomllib.load(f)
     except FileNotFoundError:
-        problems.append(f"Arquivo {label} não encontrado.")
+        if required:
+            problems.append(f"Arquivo {label} não encontrado.")
     except tomllib.TOMLDecodeError as exc:
         problems.append(f"Arquivo {label} com erro de formatação: {exc}")
     except OSError as exc:
@@ -59,19 +84,33 @@ def _read_toml(path: Path, label: str, problems: list[str]) -> dict:
     return {}
 
 
+def _has_vertex_key(dotenv: dict[str, str]) -> bool:
+    return bool(
+        os.environ.get("VERTEX_API_KEY")
+        or os.environ.get("GEMINI_API_KEY")
+        or dotenv.get("VERTEX_API_KEY")
+        or dotenv.get("GEMINI_API_KEY")
+    )
+
+
 def load_config(
     settings_path: Path = SETTINGS_PATH, secrets_path: Path = SECRETS_PATH
 ) -> tuple[dict, dict, list[str]]:
-    """Lê settings.toml e secrets.toml. Retorna (settings, secrets, problemas).
+    """Lê settings.toml, secrets.toml e .env. Retorna (settings, secrets, problemas).
 
     Arquivo ausente ou inválido vira um problema descrito (e um dict vazio),
-    nunca uma exceção: a interface mostra o aviso em vez de fechar.
+    nunca uma exceção: a interface mostra o aviso em vez de fechar. O
+    config/secrets.toml é opcional quando a chave do Vertex AI vem do .env ou
+    do ambiente.
     """
+    dotenv = _load_dotenv(DOTENV_PATH)
     problems: list[str] = []
     settings = _read_toml(settings_path, "config/settings.toml", problems)
     if problems:
         problems[-1] += " Usando os padrões (copie config/settings.example.toml)."
-    secrets = _read_toml(secrets_path, "config/secrets.toml", problems)
+    secrets = _read_toml(
+        secrets_path, "config/secrets.toml", problems, required=not _has_vertex_key(dotenv)
+    )
     return settings, secrets, problems
 
 
@@ -125,17 +164,51 @@ def build_camera(settings: dict) -> CameraCapture | None:
 
 def build_llm(settings: dict, secrets: dict) -> tuple[LLMClient | None, str | None]:
     """Cria o cliente LLM. Retorna (cliente, None) ou (None, motivo legível)."""
-    api_key = secrets.get("api", {}).get("key", "")
-    if not api_key:
-        return None, "Chave da API não configurada: defina [api] key em config/secrets.toml."
+    dotenv = _load_dotenv(DOTENV_PATH)
     api_cfg = settings.get("api", {})
-    model = api_cfg.get("model") or DEFAULT_MODEL
+    secret_api = secrets.get("api", {})
+    api_key = (
+        os.environ.get("VERTEX_API_KEY")
+        or dotenv.get("VERTEX_API_KEY")
+        or os.environ.get("GEMINI_API_KEY")
+        or dotenv.get("GEMINI_API_KEY")
+        or secret_api.get("key", "")
+    )
+    if not api_key:
+        return None, (
+            "Chave da API não configurada: defina VERTEX_API_KEY no .env "
+            "(veja .env.example) ou [api] key em config/secrets.toml."
+        )
+    project = (
+        os.environ.get("VERTEX_PROJECT")
+        or dotenv.get("VERTEX_PROJECT")
+        or api_cfg.get("project")
+        or secret_api.get("project")
+        or DEFAULT_VERTEX_PROJECT
+    )
+    location = (
+        os.environ.get("VERTEX_LOCATION")
+        or dotenv.get("VERTEX_LOCATION")
+        or api_cfg.get("location")
+        or secret_api.get("location")
+        or DEFAULT_VERTEX_LOCATION
+    )
     try:
         from api.llm_client import LLMClient
 
         timeout = float(api_cfg.get("timeout_s", 30.0))
         image_model = api_cfg.get("image_model") or DEFAULT_IMAGE_MODEL
-        client = LLMClient(api_key=api_key, model=model, timeout=timeout, image_model=image_model)
+        fast_model = api_cfg.get("fast_model") or DEFAULT_FAST_MODEL
+        client = LLMClient(
+            api_key=api_key,
+            model=api_cfg.get("model") or DEFAULT_MODEL,
+            timeout=timeout,
+            image_model=image_model,
+            fast_model=fast_model,
+            vertexai=bool(api_cfg.get("vertexai", True)),
+            project=project,
+            location=location,
+        )
         return client, None
     except Exception as exc:
         logger.error("Falha ao criar o cliente LLM: %s", type(exc).__name__)

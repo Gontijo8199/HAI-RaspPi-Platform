@@ -34,11 +34,9 @@ from collections.abc import Coroutine
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-import numpy as np
-
 from api.llm_client import LLMError, describe_error
 from core.services import SpeechUnavailable
-from stt.recorder import MicrophoneError
+from stt.recorder import MicrophoneError, audio_level, has_speech
 from tts.chunker import SentenceChunker
 from vision.camera import CameraError
 from vision.image import CapturedImage
@@ -46,19 +44,8 @@ from vision.image import CapturedImage
 logger = logging.getLogger(__name__)
 
 _SPEAKING_POLL_S = 0.1
-# RMS (PCM normalizado em [-1, 1]) abaixo do qual a gravação é tratada como
-# microfone mudo/desconectado. Fala baixa fica na casa de 1e-2; o chão de ruído
-# de um microfone ligado, em 1e-3. Silêncio digital (mudo, dispositivo errado) dá ~0.
-SILENCE_RMS = 1e-4
 _NO_SOUND = "O microfone não captou som. Ele está ligado e selecionado?"
 _NO_SPEECH = "Não ouvi nada. Confira se o microfone está ligado e fale perto dele."
-
-
-def audio_level(pcm: bytes) -> float:
-    """RMS do PCM-16 mono, normalizado (0 = silêncio digital)."""
-    samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
-    return float(np.sqrt(np.mean(samples * samples))) if samples.size else 0.0
-
 
 MAX_PHOTOS = 6  # por pergunta: miniaturas embutidas pesam no Pi e no pedido ao LLM
 
@@ -301,10 +288,9 @@ class ChatSession:
                 self._drop_block(block)
                 self._emit("notice", "info", "Não ouvi nada. Fale perto do microfone.")
                 return
-            level = audio_level(audio)
-            if level < SILENCE_RMS:
+            if not has_speech(audio):
                 # Microfone mudo ou dispositivo errado: nem chama o Whisper.
-                logger.warning("Gravação sem sinal (RMS %.1e).", level)
+                logger.warning("Gravação sem sinal (RMS %.1e).", audio_level(audio))
                 self._drop_block(block)
                 self._emit("notice", "error", _NO_SOUND)
                 return

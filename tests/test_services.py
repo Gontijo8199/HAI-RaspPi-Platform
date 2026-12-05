@@ -5,17 +5,60 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from core.services import NullTTS, Services, SpeechUnavailable, build_llm, load_config
+from core.services import (
+    DEFAULT_VERTEX_LOCATION,
+    DEFAULT_VERTEX_PROJECT,
+    NullTTS,
+    Services,
+    SpeechUnavailable,
+    _load_dotenv,
+    build_llm,
+    load_config,
+)
 
 
-def test_load_config_sem_arquivos_nao_quebra(tmp_path):
+def _sem_ambiente_vertex(monkeypatch, tmp_path):
+    monkeypatch.setattr("core.services.DOTENV_PATH", tmp_path / ".env")
+    for name in ("VERTEX_API_KEY", "GEMINI_API_KEY", "VERTEX_PROJECT", "VERTEX_LOCATION"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_load_dotenv_le_chaves_e_remove_aspas(tmp_path):
+    path = tmp_path / ".env"
+    path.write_text(
+        "VERTEX_API_KEY=\"chave\"\n# comentário\n\nVERTEX_PROJECT='projeto'\nSEM_VALOR\n"
+    )
+    assert _load_dotenv(path) == {"VERTEX_API_KEY": "chave", "VERTEX_PROJECT": "projeto"}
+    assert _load_dotenv(tmp_path / "nao-existe") == {}
+
+
+def test_load_config_sem_arquivos_nao_quebra(tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
     settings, secrets, problems = load_config(tmp_path / "a.toml", tmp_path / "b.toml")
     assert settings == {} and secrets == {}
     assert len(problems) == 2
     assert "settings.example.toml" in problems[0]
 
 
-def test_load_config_toml_invalido_vira_problema(tmp_path):
+def test_load_config_nao_exige_secrets_com_chave_no_dotenv(tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
+    (tmp_path / ".env").write_text("VERTEX_API_KEY=chave\n")
+    settings, secrets, problems = load_config(tmp_path / "s.toml", tmp_path / "secrets.toml")
+    assert settings == {} and secrets == {}
+    assert len(problems) == 1
+    assert "settings.example.toml" in problems[0]
+
+
+def test_load_config_nao_exige_secrets_com_chave_no_ambiente(tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
+    monkeypatch.setenv("GEMINI_API_KEY", "chave")
+    _settings, _secrets, problems = load_config(tmp_path / "s.toml", tmp_path / "secrets.toml")
+    assert len(problems) == 1
+    assert "secrets.toml" not in problems[0]
+
+
+def test_load_config_toml_invalido_vira_problema(tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
     (tmp_path / "s.toml").write_text("[api\nmodel=")
     (tmp_path / "k.toml").write_text('[api]\nkey = "x"\n')
     _settings, secrets, problems = load_config(tmp_path / "s.toml", tmp_path / "k.toml")
@@ -23,23 +66,69 @@ def test_load_config_toml_invalido_vira_problema(tmp_path):
     assert "formatação" in problems[0]
 
 
-def test_build_llm_sem_chave_explica_o_problema():
+def test_build_llm_sem_chave_explica_o_problema(tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
     client, problem = build_llm({}, {})
     assert client is None
-    assert "secrets.toml" in problem
+    assert "VERTEX_API_KEY" in problem and "secrets.toml" in problem
 
 
 @patch("google.genai.Client")
-def test_build_llm_usa_o_modelo_configurado(_mock_genai):
+def test_build_llm_usa_o_modelo_configurado(mock_genai, tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
     client, problem = build_llm({"api": {"model": "modelo-x"}}, {"api": {"key": "k"}})
     assert problem is None and client.model == "modelo-x"
+    kwargs = mock_genai.call_args.kwargs
+    assert kwargs["vertexai"] is True
+    assert kwargs["project"] == DEFAULT_VERTEX_PROJECT
+    assert kwargs["location"] == DEFAULT_VERTEX_LOCATION
+
+
+@patch("google.genai.Client")
+def test_build_llm_le_vertex_do_ambiente(mock_genai, tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
+    monkeypatch.setenv("VERTEX_API_KEY", "chave")
+    monkeypatch.setenv("VERTEX_PROJECT", "projeto")
+    monkeypatch.setenv("VERTEX_LOCATION", "regiao")
+    client, problem = build_llm({}, {})
+    assert problem is None
+    assert client.model == "gemini-2.5-flash"
+    assert client.fast_model == "gemini-2.5-flash-lite"
+    kwargs = mock_genai.call_args.kwargs
+    assert kwargs["api_key"] == "chave"
+    assert kwargs["project"] == "projeto"
+    assert kwargs["location"] == "regiao"
+
+
+@patch("google.genai.Client")
+def test_build_llm_le_vertex_do_dotenv(mock_genai, tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
+    (tmp_path / ".env").write_text(
+        "VERTEX_API_KEY=chave\nVERTEX_PROJECT=projeto\nVERTEX_LOCATION=regiao\n"
+    )
+    _client, problem = build_llm({"api": {"project": "do-settings"}}, {})
+    assert problem is None
+    kwargs = mock_genai.call_args.kwargs
+    assert kwargs["api_key"] == "chave"
+    assert kwargs["project"] == "projeto"
+    assert kwargs["location"] == "regiao"
+
+
+@patch("google.genai.Client")
+def test_build_llm_pode_desligar_vertex(mock_genai, tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
+    client, problem = build_llm({"api": {"vertexai": False}}, {"api": {"key": "k"}})
+    assert problem is None and client.model == "gemini-2.5-flash"
+    mock_genai.assert_called_once_with(api_key="k")
 
 
 def _services(**kw):
-    return Services({"camera": {"enabled": False}}, {}, no_tts=True, **kw)
+    with patch("core.services.build_llm", return_value=(None, "sem chave")):
+        return Services({"camera": {"enabled": False}}, {}, no_tts=True, **kw)
 
 
-def test_services_sem_chave_e_sem_tts():
+def test_services_sem_chave_e_sem_tts(tmp_path, monkeypatch):
+    _sem_ambiente_vertex(monkeypatch, tmp_path)
     services = _services(config_problems=["faltou algo"])
     assert services.llm is None and services.llm_problem
     assert isinstance(services.tts, NullTTS)
@@ -88,9 +177,12 @@ async def test_cancelar_quem_espera_nao_cancela_o_carregamento():
 
 def test_teclado_na_tela_vem_ligado_por_padrao_e_pode_ser_desligado():
     assert _services().on_screen_keyboard is True
-    services = Services(
-        {"camera": {"enabled": False}, "display": {"on_screen_keyboard": False}}, {}, no_tts=True
-    )
+    with patch("core.services.build_llm", return_value=(None, "sem chave")):
+        services = Services(
+            {"camera": {"enabled": False}, "display": {"on_screen_keyboard": False}},
+            {},
+            no_tts=True,
+        )
     assert services.on_screen_keyboard is False
 
 
