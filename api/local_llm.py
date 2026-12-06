@@ -445,7 +445,7 @@ class LocalLLMClient:
         seen_calls: set[tuple[str, str]] = set()
         collected_results: list[str] = []
         for _ in range(max_steps):
-            text = await self._complete(messages, use_tool_model=True, max_tokens=1024)
+            text = await self._complete(messages, use_tool_model=True, max_tokens=2048)
             calls = _tool_calls(text)
             if not calls:
                 cleaned = _clean_tool_text(text)
