@@ -98,14 +98,14 @@ class SegmenterController(QObject):
     error = Property(bool, _get_error, notify=changed)
     busy = Property(bool, _get_busy, notify=changed)
     photo = Property(str, _get_photo, notify=changed)
-    hasPhoto = Property(bool, _get_has_photo, notify=changed)  # noqa: N815 (nome na QML)
-    viewMode = Property(str, _get_view_mode, notify=changed)  # noqa: N815
+    hasPhoto = Property(bool, _get_has_photo, notify=changed)
+    viewMode = Property(str, _get_view_mode, notify=changed)
     regions = Property(QObject, _get_regions, constant=True)
     live = Property(bool, _get_live, notify=changed)
     preparing = Property(bool, _get_preparing, notify=changed)
 
     @Slot()
-    def captureAndSegment(self) -> None:  # noqa: N802 (nome visto pela QML)
+    def captureAndSegment(self) -> None:
         if self._closed or self._busy or self._get_preparing():
             return
         self._busy = True
@@ -113,7 +113,7 @@ class SegmenterController(QObject):
         self._spawn(self._capture())
 
     @Slot(float, float)
-    def segmentAt(self, norm_x: float, norm_y: float) -> None:  # noqa: N802
+    def segmentAt(self, norm_x: float, norm_y: float) -> None:
         if self._closed or self._busy:
             return
         if self._result is None or not self._original:
@@ -124,7 +124,7 @@ class SegmenterController(QObject):
         self._spawn(self._point(norm_x, norm_y))
 
     @Slot(str)
-    def setViewMode(self, mode: str) -> None:  # noqa: N802
+    def setViewMode(self, mode: str) -> None:
         if self._closed or self._result is None or mode not in {"overlay", "mask", "original"}:
             return
         if mode == self._view_mode:
@@ -140,7 +140,7 @@ class SegmenterController(QObject):
         )
 
     @Slot()
-    def newPhoto(self) -> None:  # noqa: N802
+    def newPhoto(self) -> None:
         if self._closed or self._busy:
             return
         self._result = None
@@ -151,7 +151,7 @@ class SegmenterController(QObject):
         self._photo = ""
         self._photo_key = ""
         images.drop(self._prefix)
-        self._show("Aponte a câmera e toque em Tirar foto e segmentar.")
+        self._show("Aponte a câmera e toque em Tirar foto.")
         self._start_preview()
 
     @Slot()
@@ -236,7 +236,7 @@ class SegmenterController(QObject):
                 self._frame = frame
                 self._display(frame.data)
                 if self._status == "Ligando a câmera…":
-                    self._show("Aponte a câmera e toque em Tirar foto e segmentar.")
+                    self._show("Aponte a câmera e toque em Tirar foto.")
                 await asyncio.sleep(max(0.0, PREVIEW_INTERVAL_S - (loop.time() - started)))
         except CameraError as exc:
             self._frame = None

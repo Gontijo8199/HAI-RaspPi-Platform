@@ -21,7 +21,7 @@ from ui.models import ListModel
 from vision.camera import CameraError
 
 _entries = itertools.count(1)
-PREVIEW_INTERVAL_S = 0.1  # ≈10 quadros/s de prévia: leve no Pi
+PREVIEW_INTERVAL_S = 0.1
 LIVE_INTERVAL_S = 0.45
 
 
@@ -54,12 +54,12 @@ class TrainerController(QObject):
         self._live_running = False
         self._photo = ""
         self._photo_key = ""
-        self._frame = None  # último quadro da prévia ao vivo (None = sem prévia)
+        self._last_photo = ""
+        self._last_key = ""
+        self._frame = None
         self._closed = False
         self.newClass()
         self.newClass()
-
-    # ------------------------------------------------------------------ estado
 
     def _get_title(self) -> str:
         return self._title
@@ -85,6 +85,9 @@ class TrainerController(QObject):
     def _get_photo(self) -> str:
         return self._photo
 
+    def _get_last_photo(self) -> str:
+        return self._last_photo
+
     def _get_live(self) -> bool:
         return self._frame is not None
 
@@ -96,12 +99,11 @@ class TrainerController(QObject):
     trained = Property(bool, _get_trained, notify=changed)
     liveClassify = Property(bool, _get_live_classify, notify=changed)
     photo = Property(str, _get_photo, notify=changed)
+    lastPhoto = Property(str, _get_last_photo, notify=changed)
     live = Property(bool, _get_live, notify=changed)
 
-    # ------------------------------------------------------------------ ações
-
     @Slot()
-    def newClass(self) -> None:  # noqa: N802 (nome visto pela QML)
+    def newClass(self) -> None:
         if self._closed:
             return
         n = self._classes.rowCount() + 1
@@ -113,7 +115,7 @@ class TrainerController(QObject):
             self._classes.update(row, name=name.strip())
 
     @Slot(int)
-    def addPhoto(self, row: int) -> None:  # noqa: N802
+    def addPhoto(self, row: int) -> None:
         if not self._closed and not self._busy and 0 <= row < self._classes.rowCount():
             self._start(self._add_photo(row))
 
@@ -142,7 +144,7 @@ class TrainerController(QObject):
         self._start(self._test())
 
     @Slot()
-    def toggleLiveClassify(self) -> None:  # noqa: N802
+    def toggleLiveClassify(self) -> None:
         if self._closed or not self._trained:
             return
         if self._live_classify:
@@ -167,12 +169,11 @@ class TrainerController(QObject):
         self._closed = True
         self._live_classify = False
         self._frame = None
+        self._last_photo = ""
+        self._last_key = ""
         images.drop(self._prefix)
 
-    # ------------------------------------------------------------------ interno
-
     def _start(self, coro: Coroutine) -> None:
-        # busy já no toque: um segundo toque antes de a tarefa começar é ignorado.
         self._busy = True
         self._show("Tirando foto…")
         self._spawn(self._run(coro))
@@ -221,7 +222,7 @@ class TrainerController(QObject):
             loop = asyncio.get_running_loop()
             while not self._closed:
                 started = loop.time()
-                frame = await live.frame()  # espera o próximo quadro da câmera
+                frame = await live.frame()
                 if self._closed:
                     break
                 self._frame = frame
@@ -237,22 +238,29 @@ class TrainerController(QObject):
 
     def _show_photo(self, data: bytes) -> None:
         old = self._photo_key
-        # Chave nova a cada quadro (o Qt guarda cache por endereço); o "." final
-        # impede que drop("…1.") apague "…10.".
         self._photo_key = f"{self._prefix}{next(self._shots)}."
         self._photo = images.put(self._photo_key, data)
         if old:
-            images.drop(old)  # só o quadro mostrado fica na memória
+            images.drop(old)
+        self.changed.emit()
+
+    def _keep_photo(self, data: bytes) -> None:
+        old = self._last_key
+        self._last_key = f"{self._prefix}snap.{next(self._shots)}."
+        self._last_photo = images.put(self._last_key, data)
+        if old:
+            images.drop(old)
         self.changed.emit()
 
     async def _vector_of_new_photo(self):
         if self._frame is not None:
-            image = self._frame  # exatamente o que está na tela
+            image = self._frame
         else:
             image = await self._camera.capture()
             if self._closed:
                 return None
             self._show_photo(image.data)
+        self._keep_photo(image.data)
         self._show("Analisando a foto…")
         embedder = await self._get_embedder()
         vector = await asyncio.to_thread(embedder.embed, image.data)

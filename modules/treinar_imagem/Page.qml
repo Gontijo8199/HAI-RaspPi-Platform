@@ -1,15 +1,3 @@
-// Tela "Treinar reconhecedor":
-//
-//   [← Menu]  Treinar reconhecedor
-//   ┌ classes ─────────────┐ ┌ prévia ao vivo + previsões ────────────┐
-//   │ [Classe 1 ] 3 fotos + │ │  Classe 1  ████████░░  67%             │
-//   │ [Classe 2 ] 1 foto  + │ │  Classe 2  ███░░░░░░░  33%             │
-//   │ [+ Nova classe]       │ │                                        │
-//   │ [Treinar modelo]      │ │                [Testar]                │
-//   │ status                │ └────────────────────────────────────────┘
-//
-// A prévia mostra a câmera ao vivo; "+" e "Testar" usam o quadro que está na
-// tela. Se a prévia não abrir, cada toque tira uma foto (e ela aparece aqui).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -38,13 +26,21 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 16
+            spacing: 6
 
             ColumnLayout {
-                Layout.preferredWidth: 340
-                Layout.fillWidth: false  // os filhos com fillWidth não esticam a coluna
+                Layout.preferredWidth: page.width * 0.34
+                Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 10
+                spacing: 8
+
+                Label {
+                    Layout.fillWidth: true
+                    text: "Classes"
+                    font.pixelSize: theme.body
+                    font.bold: true
+                    color: theme.text
+                }
 
                 ListView {
                     id: classList
@@ -61,16 +57,17 @@ Item {
                         required property string name
                         required property int photos
                         width: ListView.view.width
-                        height: 64
-                        radius: 12
+                        height: 74
+                        radius: 14
                         color: theme.card
                         border.width: 1
                         border.color: theme.divider
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.margins: 8
+                            anchors.margins: 10
                             spacing: 8
+
                             TextField {
                                 objectName: "className" + index
                                 Layout.fillWidth: true
@@ -87,15 +84,17 @@ Item {
                                 }
                                 onEditingFinished: page.controller.rename(index, text)
                             }
+
                             Label {
                                 text: photos === 1 ? "1 foto" : photos + " fotos"
                                 font.pixelSize: theme.small
                                 color: theme.muted
                             }
+
                             HaiButton {
                                 objectName: "addPhoto" + index
-                                text: "+"
-                                textSize: theme.title
+                                text: "📷 +"
+                                textSize: theme.body
                                 enabled: page.controller && !page.controller.busy
                                 Accessible.name: "Tirar foto para " + name
                                 onClicked: page.controller.addPhoto(index)
@@ -114,14 +113,78 @@ Item {
                         classList.positionViewAtEnd()
                     }
                 }
-                HaiButton {
-                    objectName: "trainButton"
+            }
+
+            Label {
+                Layout.preferredWidth: 18
+                horizontalAlignment: Text.AlignHCenter
+                text: "→"
+                font.pixelSize: theme.title
+                color: theme.divider
+            }
+
+            ColumnLayout {
+                Layout.preferredWidth: page.width * 0.22
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 8
+
+                Rectangle {
                     Layout.fillWidth: true
-                    text: "Treinar modelo"
-                    kind: "success"
-                    enabled: page.controller && !page.controller.busy
-                    onClicked: page.controller.train()
+                    Layout.fillHeight: true
+                    radius: 16
+                    color: theme.card
+                    border.width: 1
+                    border.color: theme.divider
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 10
+
+                        Item { Layout.fillHeight: true }
+
+                        Label {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "🧠"
+                            font.pixelSize: 46
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "Treinar modelo"
+                            font.pixelSize: theme.body
+                            font.bold: true
+                            color: theme.text
+                            wrapMode: Text.Wrap
+                        }
+
+                        HaiButton {
+                            objectName: "trainButton"
+                            Layout.fillWidth: true
+                            text: page.controller && page.controller.busy
+                                  ? "Aguarde…" : "Treinar modelo"
+                            kind: "success"
+                            enabled: page.controller && !page.controller.busy
+                            onClicked: page.controller.train()
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: page.controller && page.controller.trained
+                                  ? "Modelo pronto!" : "Tire fotos em 2 classes e treine"
+                            wrapMode: Text.Wrap
+                            font.pixelSize: theme.small
+                            color: theme.muted
+                        }
+
+                        Item { Layout.fillHeight: true }
+                    }
                 }
+
                 Label {
                     objectName: "status"
                     Layout.fillWidth: true
@@ -133,84 +196,110 @@ Item {
                 }
             }
 
+            Label {
+                Layout.preferredWidth: 18
+                horizontalAlignment: Text.AlignHCenter
+                text: "→"
+                font.pixelSize: theme.title
+                color: theme.divider
+            }
+
             Rectangle {
+                Layout.preferredWidth: page.width * 0.36
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 12
+                radius: 16
                 color: theme.card
+                border.width: 1
+                border.color: theme.divider
                 clip: true
 
-                Label {
-                    anchors.centerIn: parent
-                    visible: !photo.visible
-                    width: parent.width - 40
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    text: "Ligando a câmera…"
-                    font.pixelSize: theme.body
-                    color: theme.hint
-                }
-
-                Image {
-                    id: photo
-                    objectName: "photo"
+                ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 8
-                    visible: source != ""
-                    source: page.controller ? page.controller.photo : ""
-                    fillMode: Image.PreserveAspectFit
-                    sourceSize.width: 640
-                    // Síncrona e sem cache: cada quadro da prévia troca o endereço;
-                    // assíncrona piscaria entre um quadro e outro.
-                    cache: false
-                }
-
-                // Previsões do último teste, por cima da foto.
-                Rectangle {
-                    objectName: "predictions"
-                    visible: page.controller && page.controller.trained
-                    anchors.top: parent.top
-                    anchors.left: parent.left
                     anchors.margins: 12
-                    width: 300
-                    height: bars.implicitHeight + 20
-                    radius: 12
-                    color: "#f0ffffff"
-                    border.width: 1
-                    border.color: theme.border
+                    spacing: 8
 
-                    Column {
-                        id: bars
-                        anchors.fill: parent
-                        anchors.margins: 10
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Resultado"
+                        font.pixelSize: theme.body
+                        font.bold: true
+                        color: theme.text
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: 12
+                        color: theme.blockBg
+                        clip: true
+
+                        Label {
+                            anchors.centerIn: parent
+                            width: parent.width - 32
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            visible: !photo.visible
+                            text: page.controller && page.controller.trained
+                                  ? "Toque em Testar para ver o resultado."
+                                  : "Tire fotos e treine o modelo."
+                            font.pixelSize: theme.small
+                            color: theme.hint
+                        }
+
+                        Image {
+                            id: photo
+                            objectName: "photo"
+                            anchors.fill: parent
+                            anchors.margins: 6
+                            visible: source != ""
+                            source: page.controller
+                                    ? (page.controller.liveClassify
+                                       ? page.controller.photo : page.controller.lastPhoto)
+                                    : ""
+                            fillMode: Image.PreserveAspectFit
+                            sourceSize.width: 640
+                            cache: false
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
                         spacing: 6
+                        visible: page.controller && page.controller.trained
+
                         Repeater {
                             model: page.controller ? page.controller.classes : null
+
                             delegate: RowLayout {
                                 required property string name
                                 required property real confidence
                                 required property var winner
-                                width: bars.width
+                                Layout.fillWidth: true
                                 spacing: 8
+
                                 Label {
-                                    Layout.preferredWidth: 100
+                                    Layout.preferredWidth: 82
                                     text: name
                                     elide: Text.ElideRight
                                     font.pixelSize: theme.small
                                     color: theme.text
                                 }
+
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    height: 12
-                                    radius: 6
+                                    height: 18
+                                    radius: 9
                                     color: theme.disabledBg
+
                                     Rectangle {
                                         width: parent.width * confidence
                                         height: parent.height
-                                        radius: 6
+                                        radius: 9
                                         color: winner === true ? theme.green : theme.blue
                                     }
                                 }
+
                                 Label {
                                     Layout.preferredWidth: 44
                                     horizontalAlignment: Text.AlignRight
@@ -222,32 +311,32 @@ Item {
                             }
                         }
                     }
-                }
 
-                RowLayout {
-                    anchors.bottom: parent.bottom
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottomMargin: 12
-                    spacing: 10
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
 
-                    HaiButton {
-                        objectName: "liveClassifyButton"
-                        visible: page.controller && page.controller.trained
-                        text: page.controller && page.controller.liveClassify
-                              ? "⏸ Pausar ao vivo" : "● Ao vivo"
-                        kind: page.controller && page.controller.liveClassify
-                              ? "success" : "secondary"
-                        enabled: page.controller && page.controller.live
-                        Accessible.name: page.controller && page.controller.liveClassify
-                                        ? "Pausar classificação ao vivo"
-                                        : "Classificar ao vivo"
-                        onClicked: page.controller.toggleLiveClassify()
-                    }
-                    HaiButton {
-                        objectName: "testButton"
-                        text: "Testar"
-                        enabled: page.controller && !page.controller.busy
-                        onClicked: page.controller.test()
+                        HaiButton {
+                            objectName: "testButton"
+                            Layout.fillWidth: true
+                            text: "📷 Testar"
+                            enabled: page.controller && !page.controller.busy
+                            onClicked: page.controller.test()
+                        }
+
+                        HaiButton {
+                            objectName: "liveClassifyButton"
+                            visible: page.controller && page.controller.trained
+                            text: page.controller && page.controller.liveClassify
+                                  ? "⏸ Ao vivo" : "● Ao vivo"
+                            kind: page.controller && page.controller.liveClassify
+                                  ? "success" : "secondary"
+                            enabled: page.controller && page.controller.live
+                            Accessible.name: page.controller && page.controller.liveClassify
+                                            ? "Pausar classificação ao vivo"
+                                            : "Classificar ao vivo"
+                            onClicked: page.controller.toggleLiveClassify()
+                        }
                     }
                 }
             }
