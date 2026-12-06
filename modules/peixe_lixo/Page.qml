@@ -11,39 +11,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#E0F2FE" }
-            GradientStop { position: 1.0; color: "#BAE6FD" }
-        }
-    }
-
-    Item {
-        anchors.fill: parent
-
-        Repeater {
-            model: [
-                { x: 0.06, y: 0.18, size: 16, alpha: 0.30 },
-                { x: 0.12, y: 0.62, size: 10, alpha: 0.24 },
-                { x: 0.22, y: 0.34, size: 22, alpha: 0.18 },
-                { x: 0.34, y: 0.78, size: 13, alpha: 0.26 },
-                { x: 0.46, y: 0.12, size: 9, alpha: 0.30 },
-                { x: 0.58, y: 0.68, size: 18, alpha: 0.20 },
-                { x: 0.70, y: 0.24, size: 12, alpha: 0.26 },
-                { x: 0.82, y: 0.54, size: 24, alpha: 0.16 },
-                { x: 0.91, y: 0.16, size: 11, alpha: 0.28 },
-                { x: 0.94, y: 0.80, size: 15, alpha: 0.22 }
-            ]
-
-            Rectangle {
-                x: parent.width * modelData.x
-                y: parent.height * modelData.y
-                width: modelData.size
-                height: width
-                radius: width / 2
-                color: "#ffffff"
-                opacity: modelData.alpha
-            }
-        }
+        color: theme.bg
     }
 
     ColumnLayout {
@@ -60,45 +28,63 @@ Item {
             onBack: page.controller.back()
 
             Rectangle {
-                width: fishPill.implicitWidth + 20
-                height: 38
-                radius: 19
+                width: fishPill.implicitWidth + 24
+                height: 40
+                radius: 6
                 color: theme.card
                 border.width: 1
-                border.color: theme.border
+                border.color: theme.divider
 
-                Label {
+                RowLayout {
                     id: fishPill
                     anchors.centerIn: parent
-                    text: "Peixes: " + (page.controller ? page.controller.fishCount : 0)
-                    font.pixelSize: theme.body
-                    font.bold: true
-                    color: theme.text
+                    spacing: 6
+
+                    Label {
+                        text: "Peixes"
+                        font.pixelSize: theme.tiny
+                        color: theme.muted
+                    }
+                    Label {
+                        text: page.controller ? page.controller.fishCount : 0
+                        font.pixelSize: theme.body
+                        font.weight: Font.DemiBold
+                        color: theme.text
+                    }
                 }
             }
 
             Rectangle {
-                width: trashPill.implicitWidth + 20
-                height: 38
-                radius: 19
+                width: trashPill.implicitWidth + 24
+                height: 40
+                radius: 6
                 color: theme.card
                 border.width: 1
-                border.color: theme.border
+                border.color: theme.divider
 
-                Label {
+                RowLayout {
                     id: trashPill
                     anchors.centerIn: parent
-                    text: "Lixos: " + (page.controller ? page.controller.trashCount : 0)
-                    font.pixelSize: theme.body
-                    font.bold: true
-                    color: theme.text
+                    spacing: 6
+
+                    Label {
+                        text: "Lixos"
+                        font.pixelSize: theme.tiny
+                        color: theme.muted
+                    }
+                    Label {
+                        text: page.controller ? page.controller.trashCount : 0
+                        font.pixelSize: theme.body
+                        font.weight: Font.DemiBold
+                        color: theme.text
+                    }
                 }
             }
 
             HaiButton {
                 objectName: "trainButton"
-                height: 44
-                text: "Treinar IA"
+                height: 40
+                text: "Treinar modelo"
                 kind: "primary"
                 textSize: theme.small
                 enabled: page.controller && page.controller.canTrain && page.controller.phase === "label"
@@ -116,151 +102,124 @@ Item {
                 anchors.fill: parent
                 visible: !page.controller || page.controller.phase !== "results"
 
-                Rectangle {
-                    id: machine
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(parent.width, 840)
+                ColumnLayout {
+                    width: Math.min(parent.width, 860)
                     height: parent.height
-                    radius: 28
-                    color: "#0E7490"
-                    border.width: 4
-                    border.color: "#155E75"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 10
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 16
-                        spacing: 10
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        radius: 8
+                        border.width: 1
+                        border.color: theme.blue
 
-                        Label {
-                            Layout.fillWidth: true
-                            text: "Olhe bem o objeto e ensine a IA"
-                            horizontalAlignment: Text.AlignHCenter
-                            font.pixelSize: theme.small
-                            font.bold: true
-                            color: "#E0F2FE"
-                            elide: Text.ElideRight
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "#0f172a" }
+                            GradientStop { position: 1.0; color: "#1e3a5f" }
                         }
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            radius: 20
-                            color: "#BAE6FD"
-                            border.width: 3
-                            border.color: "#67E8F9"
+                        OceanCanvas {
+                            objectName: "oceanCanvas"
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            item: page.controller ? page.controller.currentItem : ({})
+                        }
+
+                        Label {
+                            anchors.centerIn: parent
+                            width: parent.width - 48
+                            visible: page.controller && !page.controller.hasItem
+                            text: "Todos os rótulos definidos.\nToque em Treinar modelo."
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            font.pixelSize: theme.body
+                            color: theme.divider
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        visible: page.controller && page.controller.queue.length > 0
+
+                        Label {
+                            text: "Próximos"
+                            font.pixelSize: theme.tiny
+                            color: theme.muted
+                        }
+
+                        Repeater {
+                            model: page.controller ? page.controller.queue : []
 
                             Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: 4
-                                radius: 16
-                                color: "transparent"
-                                border.width: 2
-                                border.color: "#FFFFFF"
-                                opacity: 0.45
-                            }
+                                Layout.preferredWidth: 48
+                                Layout.preferredHeight: 48
+                                radius: 6
+                                color: theme.aiBubble
+                                border.width: 1
+                                border.color: theme.divider
 
-                            OceanCanvas {
-                                objectName: "oceanCanvas"
-                                anchors.fill: parent
-                                anchors.margins: 18
-                                item: page.controller ? page.controller.currentItem : ({})
-                            }
-
-                            Label {
-                                anchors.centerIn: parent
-                                width: parent.width - 48
-                                visible: page.controller && !page.controller.hasItem
-                                text: "Você rotulou todas as figuras!\nToque em Treinar IA."
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.Wrap
-                                font.pixelSize: theme.body
-                                font.bold: true
-                                color: theme.muted
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            visible: page.controller && page.controller.queue.length > 0
-
-                            Label {
-                                text: "Próximos"
-                                font.pixelSize: theme.tiny
-                                color: "#CFFAFE"
-                            }
-
-                            Repeater {
-                                model: page.controller ? page.controller.queue : []
-
-                                Rectangle {
-                                    Layout.preferredWidth: 54
-                                    Layout.preferredHeight: 54
-                                    radius: 12
-                                    color: "#E0F2FE"
-                                    opacity: 0.85
-
-                                    OceanCanvas {
-                                        anchors.fill: parent
-                                        anchors.margins: 4
-                                        item: modelData
-                                    }
+                                OceanCanvas {
+                                    anchors.fill: parent
+                                    anchors.margins: 3
+                                    item: modelData
                                 }
                             }
-
-                            Item {
-                                Layout.fillWidth: true
-                            }
                         }
 
-                        RowLayout {
+                        Item {
                             Layout.fillWidth: true
-                            spacing: 14
-
-                            HaiButton {
-                                objectName: "fishButton"
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 78
-                                text: "É Peixe"
-                                textSize: theme.title
-                                kind: "success"
-                                enabled: page.controller && page.controller.hasItem
-                                onClicked: page.controller.labelFish()
-                            }
-
-                            HaiButton {
-                                objectName: "trashButton"
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 78
-                                text: "É Lixo"
-                                textSize: theme.title
-                                kind: "danger"
-                                enabled: page.controller && page.controller.hasItem
-                                onClicked: page.controller.labelTrash()
-                            }
                         }
+                    }
 
-                        Label {
-                            objectName: "trainHint"
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        HaiButton {
+                            objectName: "fishButton"
                             Layout.fillWidth: true
-                            text: page.controller ? page.controller.trainHint : ""
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
-                            font.pixelSize: theme.tiny
-                            color: "#CFFAFE"
+                            Layout.preferredHeight: 60
+                            text: "É Peixe"
+                            textSize: theme.title
+                            kind: "secondary"
+                            enabled: page.controller && page.controller.hasItem
+                            onClicked: page.controller.labelFish()
                         }
 
-                        Label {
-                            objectName: "status"
+                        HaiButton {
+                            objectName: "trashButton"
                             Layout.fillWidth: true
-                            text: page.controller ? page.controller.status : ""
-                            visible: text !== ""
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
-                            font.pixelSize: theme.small
-                            color: page.controller && page.controller.error ? "#FECACA" : "#E0F2FE"
+                            Layout.preferredHeight: 60
+                            text: "É Lixo"
+                            textSize: theme.title
+                            kind: "secondary"
+                            enabled: page.controller && page.controller.hasItem
+                            onClicked: page.controller.labelTrash()
                         }
+                    }
+
+                    Label {
+                        objectName: "trainHint"
+                        Layout.fillWidth: true
+                        text: page.controller ? page.controller.trainHint : ""
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        font.pixelSize: theme.tiny
+                        color: theme.muted
+                    }
+
+                    Label {
+                        objectName: "status"
+                        Layout.fillWidth: true
+                        text: page.controller ? page.controller.status : ""
+                        visible: text !== ""
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        font.pixelSize: theme.small
+                        color: page.controller && page.controller.error ? theme.errorFg : theme.muted
                     }
                 }
             }
@@ -276,88 +235,69 @@ Item {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 62
-                        radius: 18
-                        color: "#0E7490"
+                        Layout.preferredHeight: 60
+                        radius: 8
+                        color: theme.card
+                        border.width: 1
+                        border.color: theme.divider
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 18
-                            anchors.rightMargin: 12
-                            spacing: 12
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 10
+                            spacing: 10
 
                             Label {
-                                text: "IA"
-                                font.pixelSize: 20
-                                font.bold: true
-                                color: "#FFFFFF"
+                                text: "Acerto"
+                                font.pixelSize: theme.small
+                                color: theme.muted
                             }
 
                             Label {
                                 objectName: "accuracy"
                                 text: page.controller ? page.controller.accuracyText : ""
-                                font.pixelSize: 26
-                                font.bold: true
-                                color: "#FFFFFF"
+                                font.pixelSize: 22
+                                font.weight: Font.DemiBold
+                                color: theme.text
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
 
                             Rectangle {
-                                width: correctPill.implicitWidth + 18
-                                height: 36
-                                radius: 18
-                                color: "#DCFCE7"
+                                width: correctPill.implicitWidth + 20
+                                height: 32
+                                radius: 6
+                                color: theme.aiBubble
 
-                                Row {
+                                Label {
                                     id: correctPill
                                     anchors.centerIn: parent
-                                    spacing: 5
-
-                                    Label {
-                                        text: "✓"
-                                        font.pixelSize: theme.small
-                                        font.bold: true
-                                        color: theme.green
-                                    }
-                                    Label {
-                                        text: page.controller ? page.controller.correctCount : 0
-                                        font.pixelSize: theme.small
-                                        font.bold: true
-                                        color: theme.green
-                                    }
+                                    text: "Acertos " + (page.controller ? page.controller.correctCount : 0)
+                                    font.pixelSize: theme.small
+                                    font.weight: Font.DemiBold
+                                    color: theme.green
                                 }
                             }
 
                             Rectangle {
-                                width: wrongPill.implicitWidth + 18
-                                height: 36
-                                radius: 18
-                                color: "#FEE2E2"
+                                width: wrongPill.implicitWidth + 20
+                                height: 32
+                                radius: 6
+                                color: theme.aiBubble
 
-                                Row {
+                                Label {
                                     id: wrongPill
                                     anchors.centerIn: parent
-                                    spacing: 5
-
-                                    Label {
-                                        text: "✕"
-                                        font.pixelSize: theme.small
-                                        font.bold: true
-                                        color: theme.red
-                                    }
-                                    Label {
-                                        text: page.controller ? page.controller.wrongCount : 0
-                                        font.pixelSize: theme.small
-                                        font.bold: true
-                                        color: theme.red
-                                    }
+                                    text: "Erros " + (page.controller ? page.controller.wrongCount : 0)
+                                    font.pixelSize: theme.small
+                                    font.weight: Font.DemiBold
+                                    color: theme.red
                                 }
                             }
 
                             HaiButton {
                                 objectName: "moreButton"
-                                text: "Ensinar mais"
+                                text: "Testar de novo"
                                 kind: "secondary"
                                 textSize: theme.small
                                 onClicked: page.controller.classifyMore()
@@ -366,7 +306,7 @@ Item {
                             HaiButton {
                                 objectName: "resetButton"
                                 text: "Recomeçar"
-                                kind: "danger"
+                                kind: "secondary"
                                 textSize: theme.small
                                 onClicked: resetDialog.open()
                             }
@@ -385,20 +325,19 @@ Item {
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        radius: 18
+                        radius: 8
                         color: theme.card
                         border.width: 1
-                        border.color: theme.border
+                        border.color: theme.divider
 
                         ColumnLayout {
                             anchors.fill: parent
-                            anchors.margins: 8
+                            anchors.margins: 10
                             spacing: 6
 
                             Label {
-                                text: "Itens novos do oceano: veja o que a IA respondeu"
+                                text: "Itens novos: veja o que o modelo respondeu"
                                 font.pixelSize: theme.tiny
-                                font.bold: true
                                 color: theme.muted
                             }
 
@@ -433,9 +372,9 @@ Item {
                                     height: resultGrid.cellHeight - 8
                                     x: 4
                                     y: 4
-                                    radius: 12
-                                    color: cell.correct ? "#F0FDF4" : "#FEF2F2"
-                                    border.width: 2
+                                    radius: 8
+                                    color: theme.card
+                                    border.width: 1
                                     border.color: cell.correct ? theme.green : theme.red
 
                                     RowLayout {
@@ -444,8 +383,8 @@ Item {
                                         spacing: 6
 
                                         OceanCanvas {
-                                            Layout.preferredWidth: 62
-                                            Layout.preferredHeight: 58
+                                            Layout.preferredWidth: 58
+                                            Layout.preferredHeight: 54
                                             item: ({
                                                 kind: cell.kind,
                                                 color: cell.bodyColor,
@@ -461,13 +400,13 @@ Item {
                                         ColumnLayout {
                                             Layout.fillWidth: true
                                             Layout.fillHeight: true
-                                            spacing: 1
+                                            spacing: 2
 
                                             Label {
                                                 Layout.fillWidth: true
                                                 text: cell.predicted + " · " + cell.confidenceText
                                                 font.pixelSize: theme.small
-                                                font.bold: true
+                                                font.weight: Font.DemiBold
                                                 color: theme.text
                                                 elide: Text.ElideRight
                                             }
@@ -475,7 +414,6 @@ Item {
                                                 Layout.fillWidth: true
                                                 text: cell.badge
                                                 font.pixelSize: theme.tiny
-                                                font.bold: true
                                                 color: cell.correct ? theme.green : theme.red
                                                 elide: Text.ElideRight
                                             }

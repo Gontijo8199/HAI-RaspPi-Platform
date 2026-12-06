@@ -27,18 +27,6 @@ Item {
         return [theme.blue, theme.green, theme.red][index] || theme.muted
     }
 
-    function classEmoji(name) {
-        var emojis = {
-            "Cachorro": "🐶",
-            "Gato": "🐱",
-            "Elefante": "🐘",
-            "Maçã": "🍎",
-            "Banana": "🍌",
-            "Melancia": "🍉"
-        }
-        return emojis[name] || ""
-    }
-
     function sampleSummary() {
         if (!page.controller)
             return ""
@@ -48,10 +36,8 @@ Item {
     function samplePredictionText() {
         if (!page.controller || page.controller.samplePrediction === "")
             return ""
-        var name = page.controller.samplePrediction
-        var emoji = page.classEmoji(name)
-        var suffix = page.controller.sampleCorrect ? " (acertou!)" : " (errou)"
-        return "→ " + (emoji !== "" ? emoji + " " : "") + name + suffix
+        var suffix = page.controller.sampleCorrect ? " (acertou)" : " (errou)"
+        return "→ " + page.controller.samplePrediction + suffix
     }
 
     function sampleColor() {
@@ -149,7 +135,7 @@ Item {
                 ctx.textAlign = "center"
                 ctx.textBaseline = "middle"
                 var pillWidth = ctx.measureText(edge.label).width + 16
-                page.boxPath(ctx, mx + shift, my, pillWidth, 22, 8)
+                page.boxPath(ctx, mx + shift, my, pillWidth, 22, 6)
                 ctx.fillStyle = theme.card
                 ctx.fill()
                 ctx.strokeStyle = lit ? theme.blue : theme.border
@@ -185,7 +171,7 @@ Item {
                 var detail = page.ellipsize(ctx, node.detail, maxBox - 18)
                 var detailW = ctx.measureText(detail).width
                 var boxW = Math.min(maxBox, Math.max(minW, Math.max(labelW, detailW) + 18))
-                page.boxPath(ctx, x, y, boxW, boxH, 10)
+                page.boxPath(ctx, x, y, boxW, boxH, 8)
                 ctx.fillStyle = lit ? page.classColor(node.classIndex) : theme.card
                 ctx.fill()
                 ctx.lineWidth = lit ? 4 : 2
@@ -204,7 +190,7 @@ Item {
                 var ruleW = ctx.measureText(rule).width
                 var ruleBoxW = Math.min(maxBox, Math.max(minW, ruleW + 18))
                 var ruleH = compact ? 28 : 38
-                page.boxPath(ctx, x, y, ruleBoxW, ruleH, 9)
+                page.boxPath(ctx, x, y, ruleBoxW, ruleH, 6)
                 ctx.fillStyle = lit ? theme.infoBg : theme.card
                 ctx.fill()
                 ctx.lineWidth = lit ? 3 : 2
@@ -240,135 +226,111 @@ Item {
             onBack: page.controller.back()
         }
 
-        Rectangle {
+        RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 56
-            radius: 12
-            color: theme.card
-            border.width: 1
-            border.color: theme.divider
+            spacing: 10
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 6
-                spacing: 8
+            HaiSegmented {
+                objectName: "datasetSegmented"
+                Layout.preferredWidth: 196
+                options: ["Animais", "Frutas"]
+                currentIndex: page.controller && page.controller.datasetName === "frutas" ? 1 : 0
+                onSelected: function(index) {
+                    page.controller.setDataset(index === 0 ? "animais" : "frutas")
+                }
+            }
 
-                Label {
-                    text: "Tema:"
-                    font.pixelSize: theme.small
-                    font.bold: true
-                    color: theme.muted
-                }
-                HaiButton {
-                    objectName: "datasetAnimais"
-                    text: "🐾 Animais"
-                    textSize: theme.small
-                    kind: page.controller && page.controller.datasetName === "animais" ? "primary" : "secondary"
-                    onClicked: page.controller.setDataset("animais")
-                }
-                HaiButton {
-                    objectName: "datasetFrutas"
-                    text: "🍎 Frutas"
-                    textSize: theme.small
-                    kind: page.controller && page.controller.datasetName === "frutas" ? "primary" : "secondary"
-                    onClicked: page.controller.setDataset("frutas")
-                }
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 24
+                color: theme.divider
+            }
 
-                Rectangle {
-                    Layout.preferredWidth: 1
-                    Layout.preferredHeight: 30
-                    color: theme.divider
-                }
+            Label {
+                text: "Perguntas"
+                font.pixelSize: theme.small
+                color: theme.muted
+            }
+            HaiButton {
+                objectName: "depthMinus"
+                text: "−"
+                textSize: theme.body
+                kind: "secondary"
+                enabled: page.controller && page.controller.maxDepth > 1
+                Accessible.name: "Diminuir profundidade"
+                onClicked: page.controller.decreaseDepth()
+            }
+            Label {
+                objectName: "depthValue"
+                Layout.preferredWidth: 26
+                horizontalAlignment: Text.AlignHCenter
+                text: page.controller ? page.controller.maxDepth : ""
+                font.pixelSize: theme.body
+                font.weight: Font.DemiBold
+                color: theme.text
+            }
+            HaiButton {
+                objectName: "depthPlus"
+                text: "+"
+                textSize: theme.body
+                kind: "secondary"
+                enabled: page.controller && page.controller.maxDepth < 8
+                Accessible.name: "Aumentar profundidade"
+                onClicked: page.controller.increaseDepth()
+            }
 
-                Label {
-                    text: "Perguntas:"
-                    font.pixelSize: theme.small
-                    font.bold: true
-                    color: theme.muted
-                }
-                HaiButton {
-                    objectName: "depthMinus"
-                    text: "−"
-                    textSize: theme.title
-                    kind: "secondary"
-                    enabled: page.controller && page.controller.maxDepth > 1
-                    Accessible.name: "Diminuir profundidade"
-                    onClicked: page.controller.decreaseDepth()
-                }
-                Label {
-                    objectName: "depthValue"
-                    Layout.preferredWidth: 30
-                    horizontalAlignment: Text.AlignHCenter
-                    text: page.controller ? page.controller.maxDepth : ""
-                    font.pixelSize: theme.body
-                    font.bold: true
-                    color: theme.text
-                }
-                HaiButton {
-                    objectName: "depthPlus"
-                    text: "+"
-                    textSize: theme.title
-                    kind: "secondary"
-                    enabled: page.controller && page.controller.maxDepth < 8
-                    Accessible.name: "Aumentar profundidade"
-                    onClicked: page.controller.increaseDepth()
-                }
+            Item {
+                Layout.fillWidth: true
+            }
 
-                Item {
-                    Layout.fillWidth: true
-                }
+            Rectangle {
+                objectName: "accuracyBadge"
+                implicitWidth: badgeRow.implicitWidth + 24
+                implicitHeight: 40
+                radius: 6
+                color: theme.aiBubble
+                border.width: 1
+                border.color: page.diagnosisColor()
 
-                Rectangle {
-                    objectName: "accuracyBadge"
-                    implicitWidth: badgeRow.implicitWidth + 24
-                    implicitHeight: 40
-                    radius: 20
-                    color: theme.card
-                    border.width: 2
-                    border.color: page.diagnosisColor()
+                RowLayout {
+                    id: badgeRow
+                    anchors.centerIn: parent
+                    spacing: 6
 
-                    RowLayout {
-                        id: badgeRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Label {
-                            objectName: "testAccuracy"
-                            text: "Acerto: " + (page.controller ? page.percent(page.controller.testAccuracy) : "")
-                            font.pixelSize: theme.small
-                            font.bold: true
-                            color: page.diagnosisColor()
-                        }
-                        Label {
-                            text: "·"
-                            font.pixelSize: theme.small
-                            font.bold: true
-                            color: theme.muted
-                        }
-                        Label {
-                            objectName: "diagnosis"
-                            text: page.controller ? page.controller.diagnosis : ""
-                            font.pixelSize: theme.small
-                            font.bold: true
-                            color: page.diagnosisColor()
-                        }
+                    Label {
+                        objectName: "testAccuracy"
+                        text: "Acerto: " + (page.controller ? page.percent(page.controller.testAccuracy) : "")
+                        font.pixelSize: theme.small
+                        font.weight: Font.DemiBold
+                        color: page.diagnosisColor()
+                    }
+                    Label {
+                        text: "·"
+                        font.pixelSize: theme.small
+                        color: theme.muted
+                    }
+                    Label {
+                        objectName: "diagnosis"
+                        text: page.controller ? page.controller.diagnosis : ""
+                        font.pixelSize: theme.small
+                        color: page.diagnosisColor()
                     }
                 }
+            }
 
-                HaiButton {
-                    objectName: "randomSampleButton"
-                    text: "🎲 Testar exemplo"
-                    textSize: theme.small
-                    kind: "success"
-                    onClicked: page.controller.testRandomSample()
-                }
+            HaiButton {
+                objectName: "randomSampleButton"
+                text: "Testar exemplo"
+                textSize: theme.small
+                kind: "primary"
+                onClicked: page.controller.testRandomSample()
             }
         }
 
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 14
+            radius: 8
             color: theme.card
             border.width: 1
             border.color: theme.divider
@@ -382,10 +344,10 @@ Item {
                     objectName: "sampleBar"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 44
-                    radius: 10
+                    radius: 8
                     visible: page.controller && page.controller.samplePrediction !== ""
                     color: theme.infoBg
-                    border.width: 2
+                    border.width: 1
                     border.color: page.sampleColor()
 
                     RowLayout {

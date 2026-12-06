@@ -9,6 +9,23 @@ Item {
 
     property var controller
     readonly property bool keyboardOpen: Qt.inputMethod.visible
+    readonly property var missionOptions: [
+        { label: "Missão 1", name: "challenge0" },
+        { label: "Missão 2", name: "challenge1" },
+        { label: "Missão 3", name: "challenge2" }
+    ]
+    readonly property var toolOptions: [
+        { label: "Pistas", name: "toolBuscarPistas", key: "buscar_pistas" },
+        { label: "Mapa", name: "toolConsultarMapa", key: "consultar_mapa" },
+        { label: "Horário", name: "toolVerificarHorario", key: "verificar_horario" },
+        { label: "Calcular", name: "toolCalcular", key: "calcular" }
+    ]
+    readonly property var toolKeys: [
+        "buscar_pistas",
+        "consultar_mapa",
+        "verificar_horario",
+        "calcular"
+    ]
 
     function hideKeyboard() {
         Qt.inputMethod.hide()
@@ -18,6 +35,21 @@ Item {
     function resetFields() {
         argument.text = ""
         finalAnswer.text = ""
+    }
+
+    function toolIndex() {
+        if (!page.controller)
+            return 0
+        var index = page.toolKeys.indexOf(page.controller.selectedTool)
+        return index >= 0 ? index : 0
+    }
+
+    function cleanLine(value) {
+        return (value || "")
+            .replace(/\uD83C\uDF89/g, "")
+            .replace(/\uD83D\uDD27\s*/g, "")
+            .replace(/\s{2,}/g, " ")
+            .trim()
     }
 
     MouseArea {
@@ -41,7 +73,7 @@ Item {
             HaiButton {
                 objectName: "keyboardHideButton"
                 visible: page.keyboardOpen
-                text: "⌨️"
+                text: "Fechar teclado"
                 kind: "secondary"
                 textSize: theme.small
                 onClicked: page.hideKeyboard()
@@ -63,61 +95,32 @@ Item {
                         spacing: 8
                         visible: !page.keyboardOpen
 
-                        Label {
-                            text: "Missão:"
-                            font.pixelSize: theme.small
-                            font.bold: true
-                            color: theme.text
-                        }
-                        HaiButton {
-                            objectName: "challenge0"
-                            Layout.fillWidth: true
-                            text: "Missão 1"
-                            kind: page.controller && page.controller.challengeIndex === 0 ? "primary" : "secondary"
-                            textSize: theme.small
+                        HaiSegmented {
+                            Layout.preferredWidth: 360
+                            Layout.preferredHeight: 54
+                            options: page.missionOptions
+                            currentIndex: page.controller ? page.controller.challengeIndex : 0
                             enabled: page.controller && !page.controller.busy
-                            onClicked: {
+                            onSelected: function(index) {
+                                if (!page.controller)
+                                    return
                                 page.hideKeyboard()
                                 page.resetFields()
-                                page.controller.selectChallenge(0)
+                                page.controller.selectChallenge(index)
                             }
                         }
-                        HaiButton {
-                            objectName: "challenge1"
-                            Layout.fillWidth: true
-                            text: "Missão 2"
-                            kind: page.controller && page.controller.challengeIndex === 1 ? "primary" : "secondary"
-                            textSize: theme.small
-                            enabled: page.controller && !page.controller.busy
-                            onClicked: {
-                                page.hideKeyboard()
-                                page.resetFields()
-                                page.controller.selectChallenge(1)
-                            }
-                        }
-                        HaiButton {
-                            objectName: "challenge2"
-                            Layout.fillWidth: true
-                            text: "Missão 3"
-                            kind: page.controller && page.controller.challengeIndex === 2 ? "primary" : "secondary"
-                            textSize: theme.small
-                            enabled: page.controller && !page.controller.busy
-                            onClicked: {
-                                page.hideKeyboard()
-                                page.resetFields()
-                                page.controller.selectChallenge(2)
-                            }
-                        }
+
+                        Item { Layout.fillWidth: true }
                     }
 
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: mysteryColumn.implicitHeight + 18
                         visible: !page.keyboardOpen
-                        radius: 14
-                        color: theme.infoBg
+                        radius: 8
+                        color: theme.card
                         border.width: 1
-                        border.color: theme.border
+                        border.color: theme.divider
 
                         ColumnLayout {
                             id: mysteryColumn
@@ -128,10 +131,10 @@ Item {
                             Label {
                                 objectName: "challengeTitle"
                                 Layout.fillWidth: true
-                                text: page.controller ? "🔍 " + page.controller.challengeTitle : ""
+                                text: page.controller ? page.controller.challengeTitle : ""
                                 font.pixelSize: theme.body
                                 font.bold: true
-                                color: theme.infoFg
+                                color: theme.text
                                 elide: Text.ElideRight
                             }
                             Label {
@@ -139,7 +142,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: page.controller ? page.controller.challengePrompt : ""
                                 font.pixelSize: theme.small
-                                color: theme.text
+                                color: theme.muted
                                 wrapMode: Text.Wrap
                                 maximumLineCount: 2
                                 elide: Text.ElideRight
@@ -155,68 +158,36 @@ Item {
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 14
+                            radius: 8
                             color: theme.card
                             border.width: 1
-                            border.color: theme.border
+                            border.color: theme.divider
 
                             ColumnLayout {
                                 anchors.fill: parent
                                 anchors.margins: 10
-                                spacing: 6
+                                spacing: 8
 
                                 Label {
                                     Layout.fillWidth: true
                                     visible: !page.keyboardOpen
-                                    text: "1. Investigue usando as ferramentas"
+                                    text: "1. Consultar ferramentas"
                                     font.pixelSize: theme.body
                                     font.bold: true
                                     color: theme.text
                                     wrapMode: Text.Wrap
                                 }
 
-                                GridLayout {
+                                HaiSegmented {
                                     Layout.fillWidth: true
-                                    columns: 2
+                                    Layout.preferredHeight: 54
                                     visible: !page.keyboardOpen
-                                    columnSpacing: 6
-                                    rowSpacing: 6
-
-                                    HaiButton {
-                                        objectName: "toolBuscarPistas"
-                                        Layout.fillWidth: true
-                                        text: "🔍 Pistas"
-                                        kind: page.controller && page.controller.selectedTool === "buscar_pistas" ? "primary" : "secondary"
-                                        textSize: theme.small
-                                        enabled: page.controller && !page.controller.busy
-                                        onClicked: page.controller.selectTool("buscar_pistas")
-                                    }
-                                    HaiButton {
-                                        objectName: "toolConsultarMapa"
-                                        Layout.fillWidth: true
-                                        text: "🗺️ Mapa"
-                                        kind: page.controller && page.controller.selectedTool === "consultar_mapa" ? "primary" : "secondary"
-                                        textSize: theme.small
-                                        enabled: page.controller && !page.controller.busy
-                                        onClicked: page.controller.selectTool("consultar_mapa")
-                                    }
-                                    HaiButton {
-                                        objectName: "toolVerificarHorario"
-                                        Layout.fillWidth: true
-                                        text: "🕒 Horário"
-                                        kind: page.controller && page.controller.selectedTool === "verificar_horario" ? "primary" : "secondary"
-                                        textSize: theme.small
-                                        enabled: page.controller && !page.controller.busy
-                                        onClicked: page.controller.selectTool("verificar_horario")
-                                    }
-                                    HaiButton {
-                                        objectName: "toolCalcular"
-                                        Layout.fillWidth: true
-                                        text: "🧮 Calcular"
-                                        kind: page.controller && page.controller.selectedTool === "calcular" ? "primary" : "secondary"
-                                        textSize: theme.small
-                                        enabled: page.controller && !page.controller.busy
-                                        onClicked: page.controller.selectTool("calcular")
+                                    options: page.toolOptions
+                                    currentIndex: page.toolIndex()
+                                    enabled: page.controller && !page.controller.busy
+                                    onSelected: function(index) {
+                                        if (page.controller)
+                                            page.controller.selectTool(page.toolKeys[index])
                                     }
                                 }
 
@@ -258,9 +229,9 @@ Item {
                                         color: theme.text
                                         background: Rectangle {
                                             color: theme.card
-                                            radius: 10
-                                            border.width: argument.activeFocus ? 2 : 1
-                                            border.color: argument.activeFocus ? theme.blue : theme.border
+                                            radius: 6
+                                            border.width: 1
+                                            border.color: argument.activeFocus ? theme.blue : theme.divider
                                         }
                                         onAccepted: {
                                             page.hideKeyboard()
@@ -270,6 +241,7 @@ Item {
                                     HaiButton {
                                         objectName: "callToolButton"
                                         text: "Usar"
+                                        kind: "secondary"
                                         enabled: page.controller && !page.controller.busy
                                         onClicked: {
                                             page.hideKeyboard()
@@ -292,20 +264,20 @@ Item {
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 14
+                            radius: 8
                             color: theme.card
                             border.width: 1
-                            border.color: theme.border
+                            border.color: theme.divider
 
                             ColumnLayout {
                                 anchors.fill: parent
                                 anchors.margins: 10
-                                spacing: 6
+                                spacing: 8
 
                                 Label {
                                     Layout.fillWidth: true
                                     visible: !page.keyboardOpen
-                                    text: "2. Suas pistas e resposta final"
+                                    text: "2. Registro e resposta final"
                                     font.pixelSize: theme.body
                                     font.bold: true
                                     color: theme.text
@@ -313,9 +285,9 @@ Item {
                                 }
 
                                 Label {
-                                    text: "🔎 Descobertas"
+                                    text: "Descobertas"
                                     font.pixelSize: theme.small
-                                    font.bold: true
+                                    font.weight: Font.DemiBold
                                     color: theme.muted
                                 }
 
@@ -334,7 +306,7 @@ Item {
                                             required property string kind
                                             required property string line
                                             width: ListView.view.width
-                                            text: line
+                                            text: page.cleanLine(line)
                                             wrapMode: Text.Wrap
                                             font.pixelSize: theme.small
                                             color: kind === "result" ? theme.muted : theme.text
@@ -364,9 +336,9 @@ Item {
                                     color: theme.text
                                     background: Rectangle {
                                         color: theme.card
-                                        radius: 10
-                                        border.width: finalAnswer.activeFocus ? 2 : 1
-                                        border.color: finalAnswer.activeFocus ? theme.blue : theme.border
+                                        radius: 6
+                                        border.width: 1
+                                        border.color: finalAnswer.activeFocus ? theme.blue : theme.divider
                                     }
                                     onAccepted: {
                                         page.hideKeyboard()
@@ -377,9 +349,8 @@ Item {
                                 HaiButton {
                                     objectName: "submitButton"
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 56
-                                    text: page.controller && page.controller.busy ? "Comparando…" : "⚔️ Comparar com a IA"
-                                    kind: "success"
+                                    Layout.preferredHeight: 52
+                                    text: page.controller && page.controller.busy ? "Comparando…" : "Comparar com o agente"
                                     enabled: page.controller && !page.controller.busy
                                     onClicked: {
                                         page.hideKeyboard()
@@ -395,7 +366,7 @@ Item {
             Item {
                 ColumnLayout {
                     anchors.fill: parent
-                    spacing: 8
+                    spacing: 10
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -404,7 +375,7 @@ Item {
                         Label {
                             objectName: "comparisonSummary"
                             Layout.fillWidth: true
-                            text: page.controller ? page.controller.comparisonSummary : ""
+                            text: page.controller ? page.cleanLine(page.controller.comparisonSummary) : ""
                             font.pixelSize: theme.title
                             font.bold: true
                             color: theme.text
@@ -412,7 +383,8 @@ Item {
                         }
                         HaiButton {
                             objectName: "retryButton"
-                            text: "↻ Nova missão"
+                            text: "Nova missão"
+                            kind: "secondary"
                             onClicked: {
                                 page.hideKeyboard()
                                 page.resetFields()
@@ -430,9 +402,9 @@ Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             color: theme.userBubble
-                            radius: 14
+                            radius: 8
                             border.width: 1
-                            border.color: theme.border
+                            border.color: theme.divider
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -445,14 +417,14 @@ Item {
 
                                     Label {
                                         Layout.fillWidth: true
-                                        text: "🧑 Você"
+                                        text: "Você"
                                         font.pixelSize: theme.body
                                         font.bold: true
                                         color: theme.text
                                     }
                                     Label {
                                         objectName: "userBadge"
-                                        text: page.controller && page.controller.userCorrect ? "✓ Resolveu!" : "⚠ Errou"
+                                        text: page.controller && page.controller.userCorrect ? "Resolveu" : "Errou"
                                         font.pixelSize: theme.small
                                         font.bold: true
                                         color: page.controller && page.controller.userCorrect ? theme.green : theme.errorFg
@@ -481,7 +453,7 @@ Item {
                                             required property string kind
                                             required property string line
                                             width: ListView.view.width
-                                            text: line
+                                            text: page.cleanLine(line)
                                             wrapMode: Text.Wrap
                                             font.pixelSize: theme.small
                                             color: kind === "result" ? theme.muted : theme.text
@@ -501,7 +473,7 @@ Item {
                                 Label {
                                     text: "Sua resposta final"
                                     font.pixelSize: theme.small
-                                    font.bold: true
+                                    font.weight: Font.DemiBold
                                     color: theme.text
                                 }
                                 Label {
@@ -521,9 +493,9 @@ Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             color: theme.aiBubble
-                            radius: 14
+                            radius: 8
                             border.width: 1
-                            border.color: theme.border
+                            border.color: theme.divider
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -536,14 +508,14 @@ Item {
 
                                     Label {
                                         Layout.fillWidth: true
-                                        text: "🤖 Agente IA"
+                                        text: "Agente IA"
                                         font.pixelSize: theme.body
                                         font.bold: true
                                         color: theme.text
                                     }
                                     Label {
                                         objectName: "agentBadge"
-                                        text: page.controller && page.controller.agentCorrect ? "✓ Resolveu!" : "⚠ Errou"
+                                        text: page.controller && page.controller.agentCorrect ? "Resolveu" : "Errou"
                                         font.pixelSize: theme.small
                                         font.bold: true
                                         color: page.controller && page.controller.agentCorrect ? theme.green : theme.errorFg
@@ -571,7 +543,7 @@ Item {
                                             required property string kind
                                             required property string line
                                             width: ListView.view.width
-                                            text: line
+                                            text: page.cleanLine(line)
                                             wrapMode: Text.Wrap
                                             font.pixelSize: theme.small
                                             color: kind === "result" ? theme.muted : theme.text
@@ -591,7 +563,7 @@ Item {
                                 Label {
                                     text: "Resposta final"
                                     font.pixelSize: theme.small
-                                    font.bold: true
+                                    font.weight: Font.DemiBold
                                     color: theme.text
                                 }
                                 Label {

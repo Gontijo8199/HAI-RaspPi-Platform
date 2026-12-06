@@ -26,7 +26,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 6
+            spacing: 8
 
             ColumnLayout {
                 Layout.preferredWidth: page.width * 0.34
@@ -37,9 +37,9 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     text: "Classes"
-                    font.pixelSize: theme.body
+                    font.pixelSize: theme.small
                     font.bold: true
-                    color: theme.text
+                    color: theme.muted
                 }
 
                 ListView {
@@ -57,15 +57,16 @@ Item {
                         required property string name
                         required property int photos
                         width: ListView.view.width
-                        height: 74
-                        radius: 14
+                        height: 72
+                        radius: 8
                         color: theme.card
                         border.width: 1
                         border.color: theme.divider
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.margins: 10
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 10
                             spacing: 8
 
                             TextField {
@@ -78,8 +79,8 @@ Item {
                                 inputMethodHints: Qt.ImhNoPredictiveText
                                 background: Rectangle {
                                     color: "transparent"
-                                    radius: 8
-                                    border.width: parent.activeFocus ? 2 : 0
+                                    radius: 6
+                                    border.width: parent.activeFocus ? 1 : 0
                                     border.color: theme.blue
                                 }
                                 onEditingFinished: page.controller.rename(index, text)
@@ -88,13 +89,14 @@ Item {
                             Label {
                                 text: photos === 1 ? "1 foto" : photos + " fotos"
                                 font.pixelSize: theme.small
-                                color: theme.muted
+                                color: theme.hint
                             }
 
                             HaiButton {
                                 objectName: "addPhoto" + index
-                                text: "📷 +"
-                                textSize: theme.body
+                                text: "+ Foto"
+                                textSize: theme.small
+                                kind: "secondary"
                                 enabled: page.controller && !page.controller.busy
                                 Accessible.name: "Tirar foto para " + name
                                 onClicked: page.controller.addPhoto(index)
@@ -116,10 +118,10 @@ Item {
             }
 
             Label {
-                Layout.preferredWidth: 18
+                Layout.preferredWidth: 16
                 horizontalAlignment: Text.AlignHCenter
                 text: "→"
-                font.pixelSize: theme.title
+                font.pixelSize: theme.body
                 color: theme.divider
             }
 
@@ -132,7 +134,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 16
+                    radius: 8
                     color: theme.card
                     border.width: 1
                     border.color: theme.divider
@@ -147,38 +149,32 @@ Item {
                         Label {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
-                            text: "🧠"
-                            font.pixelSize: 46
+                            text: "Treinar modelo"
+                            font.pixelSize: theme.body
+                            font.bold: true
+                            color: theme.text
                         }
 
                         Label {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
-                            text: "Treinar modelo"
-                            font.pixelSize: theme.body
-                            font.bold: true
-                            color: theme.text
+                            text: "Use pelo menos 2 classes com fotos."
                             wrapMode: Text.Wrap
+                            font.pixelSize: theme.small
+                            color: theme.hint
                         }
 
                         HaiButton {
                             objectName: "trainButton"
                             Layout.fillWidth: true
                             text: page.controller && page.controller.busy
-                                  ? "Aguarde…" : "Treinar modelo"
-                            kind: "success"
+                                  ? "Treinando…"
+                                  : page.controller && page.controller.trained
+                                    ? "Treinar de novo" : "Treinar modelo"
+                            kind: page.controller && page.controller.trained
+                                  ? "secondary" : "primary"
                             enabled: page.controller && !page.controller.busy
                             onClicked: page.controller.train()
-                        }
-
-                        Label {
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: page.controller && page.controller.trained
-                                  ? "Modelo pronto!" : "Tire fotos em 2 classes e treine"
-                            wrapMode: Text.Wrap
-                            font.pixelSize: theme.small
-                            color: theme.muted
                         }
 
                         Item { Layout.fillHeight: true }
@@ -197,10 +193,10 @@ Item {
             }
 
             Label {
-                Layout.preferredWidth: 18
+                Layout.preferredWidth: 16
                 horizontalAlignment: Text.AlignHCenter
                 text: "→"
-                font.pixelSize: theme.title
+                font.pixelSize: theme.body
                 color: theme.divider
             }
 
@@ -208,7 +204,7 @@ Item {
                 Layout.preferredWidth: page.width * 0.36
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 16
+                radius: 8
                 color: theme.card
                 border.width: 1
                 border.color: theme.divider
@@ -222,15 +218,15 @@ Item {
                     Label {
                         Layout.fillWidth: true
                         text: "Resultado"
-                        font.pixelSize: theme.body
+                        font.pixelSize: theme.small
                         font.bold: true
-                        color: theme.text
+                        color: theme.muted
                     }
 
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        radius: 12
+                        radius: 6
                         color: theme.blockBg
                         clip: true
 
@@ -279,7 +275,7 @@ Item {
                                 spacing: 8
 
                                 Label {
-                                    Layout.preferredWidth: 82
+                                    Layout.preferredWidth: 84
                                     text: name
                                     elide: Text.ElideRight
                                     font.pixelSize: theme.small
@@ -288,25 +284,25 @@ Item {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    height: 18
-                                    radius: 9
-                                    color: theme.disabledBg
+                                    height: 8
+                                    radius: 4
+                                    color: theme.blockBg
 
                                     Rectangle {
                                         width: parent.width * confidence
                                         height: parent.height
-                                        radius: 9
-                                        color: winner === true ? theme.green : theme.blue
+                                        radius: 4
+                                        color: winner === true ? theme.blue : theme.divider
                                     }
                                 }
 
                                 Label {
-                                    Layout.preferredWidth: 44
+                                    Layout.preferredWidth: 40
                                     horizontalAlignment: Text.AlignRight
                                     text: Math.round(confidence * 100) + "%"
                                     font.pixelSize: theme.small
-                                    font.bold: true
-                                    color: theme.text
+                                    font.bold: winner === true
+                                    color: winner === true ? theme.text : theme.muted
                                 }
                             }
                         }
@@ -319,7 +315,8 @@ Item {
                         HaiButton {
                             objectName: "testButton"
                             Layout.fillWidth: true
-                            text: "📷 Testar"
+                            text: "Testar"
+                            kind: "secondary"
                             enabled: page.controller && !page.controller.busy
                             onClicked: page.controller.test()
                         }
@@ -328,9 +325,8 @@ Item {
                             objectName: "liveClassifyButton"
                             visible: page.controller && page.controller.trained
                             text: page.controller && page.controller.liveClassify
-                                  ? "⏸ Ao vivo" : "● Ao vivo"
-                            kind: page.controller && page.controller.liveClassify
-                                  ? "success" : "secondary"
+                                  ? "Parar ao vivo" : "Ao vivo"
+                            kind: "secondary"
                             enabled: page.controller && page.controller.live
                             Accessible.name: page.controller && page.controller.liveClassify
                                             ? "Pausar classificação ao vivo"

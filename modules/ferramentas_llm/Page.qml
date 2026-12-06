@@ -8,6 +8,30 @@ Item {
     objectName: "toolsLabPage"
 
     property var controller
+    readonly property var missionOptions: [
+        { label: "Missão 1", name: "missionButton1" },
+        { label: "Missão 2", name: "missionButton2" },
+        { label: "Missão 3", name: "missionButton3" }
+    ]
+    readonly property var tools: [
+        { key: "docs", name: "toolDocs", label: "Documentos", glyph: "\uD83D\uDCC4" },
+        { key: "calc", name: "toolCalc", label: "Calculadora", glyph: "" },
+        { key: "agenda", name: "toolAgenda", label: "Agenda", glyph: "" }
+    ]
+
+    function toolActive(key) {
+        if (!page.controller)
+            return false
+        if (key === "docs")
+            return page.controller.toolDocs
+        if (key === "calc")
+            return page.controller.toolCalc
+        return page.controller.toolAgenda
+    }
+
+    function cleanLine(value) {
+        return (value || "").replace(/\uD83D\uDD27\s*/, "")
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -25,66 +49,75 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: 12
 
-            HaiButton {
-                objectName: "missionButton1"
-                text: "Missão 1"
-                textSize: theme.small
-                kind: page.controller && page.controller.missionIndex === 0 ? "primary" : "secondary"
+            HaiSegmented {
+                Layout.preferredWidth: 330
+                Layout.preferredHeight: 54
+                options: page.missionOptions
+                currentIndex: page.controller ? page.controller.missionIndex : 0
                 enabled: page.controller && !page.controller.busy
-                onClicked: page.controller.selectMission(0)
-            }
-            HaiButton {
-                objectName: "missionButton2"
-                text: "Missão 2"
-                textSize: theme.small
-                kind: page.controller && page.controller.missionIndex === 1 ? "primary" : "secondary"
-                enabled: page.controller && !page.controller.busy
-                onClicked: page.controller.selectMission(1)
-            }
-            HaiButton {
-                objectName: "missionButton3"
-                text: "Missão 3"
-                textSize: theme.small
-                kind: page.controller && page.controller.missionIndex === 2 ? "primary" : "secondary"
-                enabled: page.controller && !page.controller.busy
-                onClicked: page.controller.selectMission(2)
+                onSelected: function(index) {
+                    if (page.controller)
+                        page.controller.selectMission(index)
+                }
             }
 
             Item { Layout.fillWidth: true }
 
-            HaiButton {
-                objectName: "toolDocs"
-                text: (page.controller && page.controller.toolDocs ? "✓ " : "") + "📄 Documentos"
-                textSize: theme.small
-                kind: page.controller && page.controller.toolDocs ? "success" : "secondary"
-                enabled: page.controller && !page.controller.busy
-                onClicked: page.controller.toggleTool("docs")
-            }
-            HaiButton {
-                objectName: "toolCalc"
-                text: (page.controller && page.controller.toolCalc ? "✓ " : "") + "🧮 Calculadora"
-                textSize: theme.small
-                kind: page.controller && page.controller.toolCalc ? "success" : "secondary"
-                enabled: page.controller && !page.controller.busy
-                onClicked: page.controller.toggleTool("calc")
-            }
-            HaiButton {
-                objectName: "toolAgenda"
-                text: (page.controller && page.controller.toolAgenda ? "✓ " : "") + "📅 Agenda"
-                textSize: theme.small
-                kind: page.controller && page.controller.toolAgenda ? "success" : "secondary"
-                enabled: page.controller && !page.controller.busy
-                onClicked: page.controller.toggleTool("agenda")
+            Repeater {
+                model: page.tools
+                delegate: AbstractButton {
+                    id: chip
+                    required property var modelData
+                    readonly property bool active: page.toolActive(chip.modelData.key)
+                    objectName: chip.modelData.name
+                    Layout.preferredHeight: 48
+                    leftPadding: 14
+                    rightPadding: 14
+                    implicitWidth: Math.max(132, chipRow.implicitWidth + 28)
+                    text: (chip.active ? "✓ " : "")
+                          + (chip.modelData.glyph ? chip.modelData.glyph + " " : "")
+                          + chip.modelData.label
+                    enabled: page.controller && !page.controller.busy
+                    onClicked: page.controller.toggleTool(chip.modelData.key)
+
+                    background: Rectangle {
+                        radius: 6
+                        color: !chip.enabled ? theme.disabledBg
+                               : chip.active ? theme.userBubble : theme.card
+                        border.width: 1
+                        border.color: chip.active ? theme.blue : theme.divider
+                    }
+
+                    contentItem: RowLayout {
+                        id: chipRow
+                        spacing: 8
+
+                        Rectangle {
+                            implicitWidth: 6
+                            implicitHeight: 6
+                            radius: 3
+                            Layout.alignment: Qt.AlignVCenter
+                            color: chip.active ? theme.blue : theme.border
+                        }
+                        Label {
+                            text: chip.modelData.label
+                            font.pixelSize: theme.small
+                            font.weight: Font.DemiBold
+                            color: chip.active ? theme.text : theme.muted
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
             }
         }
 
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: questionRow.implicitHeight + 24
-            radius: 14
-            color: theme.infoBg
+            radius: 8
+            color: theme.card
             border.width: 1
             border.color: theme.divider
 
@@ -103,8 +136,8 @@ Item {
                         Layout.fillWidth: true
                         text: page.controller ? page.controller.missionTitle : ""
                         font.pixelSize: theme.small
-                        font.bold: true
-                        color: theme.infoFg
+                        font.weight: Font.DemiBold
+                        color: theme.muted
                     }
                     Label {
                         objectName: "missionQuestion"
@@ -128,8 +161,8 @@ Item {
                 HaiButton {
                     objectName: "askButton"
                     Layout.preferredWidth: 220
-                    Layout.preferredHeight: 60
-                    text: page.controller && page.controller.busy ? "Pensando…" : "✨ Perguntar à IA"
+                    Layout.preferredHeight: 52
+                    text: page.controller && page.controller.busy ? "Pensando…" : "Perguntar à IA"
                     enabled: page.controller && !page.controller.busy
                     onClicked: page.controller.ask()
                 }
@@ -142,9 +175,9 @@ Item {
             spacing: 12
 
             Rectangle {
-                Layout.preferredWidth: 320
+                Layout.preferredWidth: 340
                 Layout.fillHeight: true
-                radius: 14
+                radius: 8
                 color: theme.card
                 border.width: 1
                 border.color: theme.divider
@@ -155,9 +188,9 @@ Item {
                     spacing: 8
 
                     Label {
-                        text: "🔧 Ferramentas usadas pela IA"
+                        text: "Chamadas"
                         font.pixelSize: theme.small
-                        font.bold: true
+                        font.weight: Font.DemiBold
                         color: theme.text
                     }
 
@@ -178,7 +211,7 @@ Item {
                                 delegate: Rectangle {
                                     required property string title
                                     required property string detail
-                                    radius: 10
+                                    radius: 6
                                     color: theme.infoBg
                                     border.width: 1
                                     border.color: theme.divider
@@ -192,7 +225,7 @@ Item {
 
                                         Label {
                                             objectName: "stepTitle"
-                                            text: title
+                                            text: page.cleanLine(title)
                                             font.pixelSize: theme.small
                                             font.bold: true
                                             font.family: "monospace"
@@ -226,7 +259,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 14
+                radius: 8
                 color: theme.card
                 border.width: 1
                 border.color: theme.divider
@@ -237,9 +270,9 @@ Item {
                     spacing: 8
 
                     Label {
-                        text: "🤖 Resposta da IA"
+                        text: "Resposta"
                         font.pixelSize: theme.small
-                        font.bold: true
+                        font.weight: Font.DemiBold
                         color: theme.text
                     }
 
@@ -260,7 +293,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: page.controller && page.controller.hasResult
                                       ? page.controller.answer
-                                      : "Ligue as ferramentas e toque em ✨ Perguntar à IA."
+                                      : "Ligue as ferramentas e toque em Perguntar à IA."
                                 wrapMode: Text.Wrap
                                 font.pixelSize: theme.body
                                 color: page.controller && page.controller.hasResult ? theme.text : theme.hint
@@ -269,9 +302,11 @@ Item {
                                 Layout.fillWidth: true
                                 visible: page.controller && page.controller.hasResult
                                 implicitHeight: verdictLabel.implicitHeight + 16
-                                radius: 10
+                                radius: 6
                                 color: page.controller && page.controller.answerCorrect
                                        ? theme.infoBg : theme.errorBg
+                                border.width: 1
+                                border.color: theme.divider
 
                                 Label {
                                     id: verdictLabel

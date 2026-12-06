@@ -31,7 +31,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 16
+                radius: 8
                 color: theme.card
                 border.width: 1
                 border.color: theme.divider
@@ -44,7 +44,7 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     text: page.controller && page.controller.previewFailed
-                          ? "Sem prévia ao vivo. Toque em Detectar objetos."
+                          ? "Sem prévia ao vivo. Toque em Detectar."
                           : "Ligando a câmera…"
                     font.pixelSize: theme.body
                     color: theme.hint
@@ -73,50 +73,99 @@ Item {
                     objectName: "detectButton"
                     Layout.fillWidth: true
                     text: page.controller && page.controller.busy && !page.controller.realtime
-                          ? "Detectando…" : "📷 Detectar objetos"
+                          ? "Detectando…" : "Detectar"
                     enabled: page.controller && !page.controller.busy
                     onClicked: page.controller.detectOnce()
                 }
 
-                HaiButton {
+                AbstractButton {
                     objectName: "realtimeButton"
                     Layout.fillWidth: true
-                    text: page.controller && page.controller.realtime
-                          ? "⏹ Parar" : "▶ Modo ao vivo"
-                    kind: page.controller && page.controller.realtime ? "success" : "secondary"
+                    implicitHeight: theme.touchMin
+                    leftPadding: 12
+                    rightPadding: 10
+                    focusPolicy: Qt.TabFocus
+                    Accessible.name: "Detecção ao vivo"
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.checked: page.controller && page.controller.realtime
                     onClicked: page.controller.toggleRealtime()
+
+                    background: Rectangle {
+                        radius: 6
+                        color: "transparent"
+                        border.width: 1
+                        border.color: theme.divider
+                    }
+
+                    contentItem: RowLayout {
+                        spacing: 8
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Ao vivo"
+                            font.pixelSize: theme.small
+                            color: theme.text
+                        }
+
+                        Rectangle {
+                            width: 34
+                            height: 18
+                            radius: 9
+                            color: page.controller && page.controller.realtime
+                                   ? theme.blue : theme.disabledBg
+
+                            Rectangle {
+                                width: 14
+                                height: 14
+                                radius: 7
+                                y: 2
+                                x: page.controller && page.controller.realtime
+                                   ? parent.width - width - 2 : 2
+                                color: theme.card
+                            }
+                        }
+                    }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 16
-                    color: theme.blockBg
+                    radius: 8
+                    color: theme.card
                     border.width: 1
                     border.color: theme.divider
 
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 12
-                        spacing: 8
+                        spacing: 4
 
-                        Label {
+                        RowLayout {
                             Layout.fillWidth: true
-                            text: "Objetos encontrados"
-                            font.pixelSize: theme.small
-                            font.bold: true
-                            color: theme.text
+                            spacing: 8
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Objetos encontrados"
+                                font.pixelSize: theme.small
+                                font.bold: true
+                                color: theme.muted
+                            }
+
+                            Label {
+                                objectName: "totalCount"
+                                text: page.controller
+                                    ? page.controller.totalCount + (page.controller.totalCount === 1
+                                        ? " objeto" : " objetos") : ""
+                                font.pixelSize: theme.small
+                                color: theme.hint
+                            }
                         }
 
-                        Label {
-                            objectName: "totalCount"
+                        Rectangle {
                             Layout.fillWidth: true
-                            text: page.controller
-                                ? page.controller.totalCount + (page.controller.totalCount === 1
-                                    ? " objeto" : " objetos") : ""
-                            font.pixelSize: theme.title
-                            font.bold: true
-                            color: theme.text
+                            height: 1
+                            color: theme.divider
                         }
 
                         ListView {
@@ -124,7 +173,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
-                            spacing: 6
+                            spacing: 0
                             boundsBehavior: Flickable.StopAtBounds
                             model: page.controller ? page.controller.detections : null
 
@@ -135,24 +184,18 @@ Item {
                                 required property real confidence
                                 required property string color
                                 width: ListView.view.width
-                                height: 44
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: 10
-                                    color: theme.card
-                                }
+                                height: 40
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 10
-                                    anchors.rightMargin: 10
+                                    anchors.leftMargin: 2
+                                    anchors.rightMargin: 2
                                     spacing: 10
 
                                     Rectangle {
-                                        width: 18
-                                        height: 18
-                                        radius: 4
+                                        width: 8
+                                        height: 8
+                                        radius: 2
                                         color: entry.color
                                     }
 
@@ -165,11 +208,20 @@ Item {
                                     }
 
                                     Label {
+                                        Layout.preferredWidth: 44
+                                        horizontalAlignment: Text.AlignRight
                                         text: Math.round(confidence * 100) + "%"
-                                        font.pixelSize: theme.body
-                                        font.bold: true
+                                        font.pixelSize: theme.small
                                         color: theme.muted
                                     }
+                                }
+
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: 1
+                                    color: theme.divider
                                 }
                             }
                         }

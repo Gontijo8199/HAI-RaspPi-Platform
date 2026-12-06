@@ -9,6 +9,11 @@ Item {
 
     property var controller
 
+    readonly property var modeIds: ["overlay", "mask", "original"]
+    readonly property int modeIndex: page.controller
+                                     ? Math.max(0, page.modeIds.indexOf(page.controller.viewMode))
+                                     : 0
+
     ColumnLayout {
         anchors.fill: parent
         anchors.leftMargin: 20
@@ -31,7 +36,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 16
+                radius: 8
                 color: theme.card
                 border.width: 1
                 border.color: theme.divider
@@ -45,7 +50,7 @@ Item {
                     visible: !preview.visible && !(page.controller && page.controller.hasPhoto)
                     text: page.controller && page.controller.preparing
                           ? "Preparando a câmera…"
-                          : "Aponte a câmera e toque em Tirar foto"
+                          : "Aponte a câmera e toque em Tirar foto."
                     font.pixelSize: theme.body
                     color: theme.hint
                 }
@@ -87,7 +92,7 @@ Item {
                 Layout.preferredWidth: page.width * 0.30
                 Layout.fillWidth: false
                 Layout.fillHeight: true
-                spacing: 8
+                spacing: 10
 
                 HaiButton {
                     objectName: page.controller && page.controller.hasPhoto
@@ -96,63 +101,30 @@ Item {
                     text: page.controller && page.controller.busy ? "Segmentando…"
                         : page.controller && page.controller.preparing ? "Preparando…"
                         : page.controller && page.controller.hasPhoto
-                          ? "🔄 Nova foto" : "📷 Tirar foto"
+                          ? "Nova foto" : "Tirar foto"
                     enabled: page.controller && !page.controller.busy && !page.controller.preparing
                     onClicked: page.controller && page.controller.hasPhoto
                                ? page.controller.newPhoto() : page.controller.captureAndSegment()
                 }
 
-                Label {
+                HaiSegmented {
+                    objectName: "viewModeSegmented"
                     Layout.fillWidth: true
-                    text: "Ver como:"
-                    font.pixelSize: theme.small
-                    font.bold: true
-                    color: theme.text
                     visible: page.controller && page.controller.hasPhoto
-                }
-
-                HaiButton {
-                    objectName: "overlayModeButton"
-                    Layout.fillWidth: true
-                    text: "🎨 Cores na foto"
-                    textSize: theme.body
-                    kind: page.controller && page.controller.viewMode === "overlay"
-                          ? "primary" : "secondary"
-                    visible: page.controller && page.controller.hasPhoto
-                    enabled: page.controller && page.controller.hasPhoto && !page.controller.busy
-                    onClicked: page.controller.setViewMode("overlay")
-                }
-
-                HaiButton {
-                    objectName: "maskModeButton"
-                    Layout.fillWidth: true
-                    text: "🎭 Só recorte"
-                    textSize: theme.body
-                    kind: page.controller && page.controller.viewMode === "mask"
-                          ? "primary" : "secondary"
-                    visible: page.controller && page.controller.hasPhoto
-                    enabled: page.controller && page.controller.hasPhoto && !page.controller.busy
-                    onClicked: page.controller.setViewMode("mask")
-                }
-
-                HaiButton {
-                    objectName: "originalModeButton"
-                    Layout.fillWidth: true
-                    text: "🖼️ Foto original"
-                    textSize: theme.body
-                    kind: page.controller && page.controller.viewMode === "original"
-                          ? "primary" : "secondary"
-                    visible: page.controller && page.controller.hasPhoto
-                    enabled: page.controller && page.controller.hasPhoto && !page.controller.busy
-                    onClicked: page.controller.setViewMode("original")
+                    enabled: page.controller && !page.controller.busy
+                    options: ["Sobreposição", "Máscara", "Original"]
+                    currentIndex: page.modeIndex
+                    onSelected: function(index) {
+                        page.controller.setViewMode(page.modeIds[index])
+                    }
                 }
 
                 Label {
                     Layout.fillWidth: true
-                    text: "Regiões encontradas"
+                    text: "Regiões"
                     font.pixelSize: theme.small
                     font.bold: true
-                    color: theme.text
+                    color: theme.muted
                     visible: page.controller && page.controller.hasPhoto
                 }
 
@@ -162,11 +134,11 @@ Item {
                     Layout.fillHeight: true
                     visible: page.controller && page.controller.hasPhoto
                     clip: true
-                    spacing: 6
+                    spacing: 4
                     boundsBehavior: Flickable.StopAtBounds
                     model: page.controller ? page.controller.regions : null
 
-                    delegate: Item {
+                    delegate: Rectangle {
                         id: entry
                         required property int index
                         required property string label
@@ -174,26 +146,20 @@ Item {
                         required property real area
                         objectName: "region" + index
                         width: ListView.view.width
-                        height: 44
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 10
-                            color: theme.blockBg
-                            border.width: 1
-                            border.color: theme.divider
-                        }
+                        height: 40
+                        radius: 6
+                        color: theme.blockBg
 
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 10
-                            anchors.rightMargin: 10
+                            anchors.rightMargin: 12
                             spacing: 10
 
                             Rectangle {
-                                width: 18
-                                height: 18
-                                radius: 9
+                                width: 10
+                                height: 10
+                                radius: 5
                                 color: entry.color
                             }
                             Label {
@@ -205,8 +171,7 @@ Item {
                             }
                             Label {
                                 text: Math.round(entry.area) + "%"
-                                font.pixelSize: theme.body
-                                font.bold: true
+                                font.pixelSize: theme.small
                                 color: theme.muted
                             }
                         }
@@ -215,7 +180,7 @@ Item {
 
                 Label {
                     Layout.fillWidth: true
-                    text: "Toque em um objeto na foto para destacar só ele."
+                    text: "Toque em um objeto para destacar só ele."
                     wrapMode: Text.Wrap
                     font.pixelSize: theme.small
                     color: theme.hint

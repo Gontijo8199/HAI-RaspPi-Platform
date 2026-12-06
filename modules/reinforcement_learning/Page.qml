@@ -9,10 +9,23 @@ Item {
 
     property var controller
 
+    readonly property int presetIndex: {
+        if (!page.controller)
+            return 0
+        var c = page.controller
+        if (c.rewardCoin && c.rewardGhost && c.rewardStep && !c.rewardWander && c.rewardWall)
+            return 0
+        if (!c.rewardCoin && c.rewardGhost && c.rewardStep && c.rewardWander && c.rewardWall)
+            return 1
+        if (c.rewardCoin && !c.rewardGhost && c.rewardStep && !c.rewardWander && c.rewardWall)
+            return 2
+        return -1
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
         anchors.topMargin: 10
         anchors.bottomMargin: 10
         spacing: 8
@@ -26,104 +39,98 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 10
+            spacing: 12
 
             ColumnLayout {
-                Layout.preferredWidth: 222
-                Layout.maximumWidth: 222
+                Layout.preferredWidth: 240
+                Layout.maximumWidth: 240
                 Layout.fillWidth: false
                 Layout.fillHeight: true
-                spacing: 5
+                spacing: 6
 
                 Label {
                     Layout.fillWidth: true
                     text: "Recompensas"
                     font.pixelSize: theme.small
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     color: theme.text
                 }
 
-                HaiButton {
-                    objectName: "presetIdeal"
+                HaiSegmented {
+                    objectName: "presetSegmented"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 44
-                    text: "Ideal"
-                    textSize: theme.small
-                    kind: "primary"
-                    onClicked: page.controller.applyPreset("Objetivo ideal")
-                }
-                HaiButton {
-                    objectName: "presetWander"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 44
-                    text: "Só passear"
-                    textSize: theme.small
-                    kind: "secondary"
-                    onClicked: page.controller.applyPreset("Só passear (ruim)")
-                }
-                HaiButton {
-                    objectName: "presetNofear"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 44
-                    text: "Sem medo"
-                    textSize: theme.small
-                    kind: "secondary"
-                    onClicked: page.controller.applyPreset("Sem medo do fantasma")
+                    options: ["Ideal", "Passear", "Sem medo"]
+                    currentIndex: page.presetIndex
+                    onSelected: function(index) {
+                        page.controller.applyPreset(["Objetivo ideal", "Só passear (ruim)", "Sem medo do fantasma"][index])
+                    }
                 }
 
                 Label {
                     Layout.fillWidth: true
-                    Layout.topMargin: 4
+                    Layout.topMargin: 6
                     text: "Ligar e desligar"
                     font.pixelSize: theme.small
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     color: theme.text
                 }
 
-                HaiButton {
-                    objectName: "rewardCoin"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 36
-                    text: (page.controller && page.controller.rewardCoin ? "[x] " : "[ ] ") + "Moeda +10"
-                    kind: page.controller && page.controller.rewardCoin ? "primary" : "secondary"
-                    textSize: theme.tiny
-                    onClicked: page.controller.toggleReward("coin")
-                }
-                HaiButton {
-                    objectName: "rewardGhost"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 36
-                    text: (page.controller && page.controller.rewardGhost ? "[x] " : "[ ] ") + "Fantasma -30"
-                    kind: page.controller && page.controller.rewardGhost ? "primary" : "secondary"
-                    textSize: theme.tiny
-                    onClicked: page.controller.toggleReward("ghost")
-                }
-                HaiButton {
-                    objectName: "rewardStep"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 36
-                    text: (page.controller && page.controller.rewardStep ? "[x] " : "[ ] ") + "Passo -1"
-                    kind: page.controller && page.controller.rewardStep ? "primary" : "secondary"
-                    textSize: theme.tiny
-                    onClicked: page.controller.toggleReward("step_cost")
-                }
-                HaiButton {
-                    objectName: "rewardWander"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 36
-                    text: (page.controller && page.controller.rewardWander ? "[x] " : "[ ] ") + "Passear +4"
-                    kind: page.controller && page.controller.rewardWander ? "primary" : "secondary"
-                    textSize: theme.tiny
-                    onClicked: page.controller.toggleReward("wander")
-                }
-                HaiButton {
-                    objectName: "rewardWall"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 36
-                    text: (page.controller && page.controller.rewardWall ? "[x] " : "[ ] ") + "Parede -5"
-                    kind: page.controller && page.controller.rewardWall ? "primary" : "secondary"
-                    textSize: theme.tiny
-                    onClicked: page.controller.toggleReward("wall_penalty")
+                Repeater {
+                    model: [
+                        { key: "coin", prop: "rewardCoin", name: "rewardCoin", label: "Moeda", delta: "+10" },
+                        { key: "ghost", prop: "rewardGhost", name: "rewardGhost", label: "Fantasma", delta: "-30" },
+                        { key: "step_cost", prop: "rewardStep", name: "rewardStep", label: "Passo", delta: "-1" },
+                        { key: "wander", prop: "rewardWander", name: "rewardWander", label: "Passear", delta: "+4" },
+                        { key: "wall_penalty", prop: "rewardWall", name: "rewardWall", label: "Parede", delta: "-5" }
+                    ]
+
+                    AbstractButton {
+                        id: rewardRow
+                        objectName: modelData.name
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 40
+                        checkable: true
+                        checked: page.controller ? page.controller[modelData.prop] : false
+                        Accessible.name: modelData.label + " " + modelData.delta
+                        onClicked: page.controller.toggleReward(modelData.key)
+
+                        background: Rectangle {
+                            radius: 6
+                            color: rewardRow.down ? theme.aiBubble : "transparent"
+                        }
+
+                        contentItem: RowLayout {
+                            spacing: 8
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.label + "  " + modelData.delta
+                                font.pixelSize: theme.small
+                                color: rewardRow.checked ? theme.text : theme.muted
+                                elide: Text.ElideRight
+                            }
+
+                            Rectangle {
+                                Layout.alignment: Qt.AlignVCenter
+                                width: 34
+                                height: 20
+                                radius: 10
+                                color: rewardRow.checked ? theme.blue : theme.disabledBg
+
+                                Rectangle {
+                                    width: 16
+                                    height: 16
+                                    radius: 8
+                                    y: 2
+                                    x: rewardRow.checked ? 16 : 2
+                                    color: theme.card
+                                    border.width: 1
+                                    border.color: theme.divider
+                                    Behavior on x { NumberAnimation { duration: 90 } }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Item {
@@ -134,10 +141,10 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 20
-                color: "#0F172A"
-                border.width: 3
-                border.color: "#1E293B"
+                radius: 8
+                color: "#0f172a"
+                border.width: 1
+                border.color: theme.blueDark
 
                 Canvas {
                     id: maze
@@ -260,7 +267,7 @@ Item {
                                 ox + (ghosts[i][1] + 0.5) * cell,
                                 oy + (ghosts[i][0] + 0.5) * cell,
                                 cell * 0.3,
-                                ghostKinds[i] === "purple" ? "#C084FC" : "#F87171"
+                                ghostKinds[i] === "purple" ? "#94A3B8" : "#F87171"
                             )
                         }
 
@@ -299,23 +306,23 @@ Item {
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: Math.min(parent.width - 40, eventLabel.implicitWidth + 36)
-                    height: 56
-                    radius: 28
+                    width: Math.min(parent.width - 40, eventLabel.implicitWidth + 32)
+                    height: 48
+                    radius: 8
                     visible: page.controller && page.controller.gridData && page.controller.gridData.done && page.controller.gridData.message !== ""
-                    color: page.controller && page.controller.gridData.event === "ghost" ? "#7F1D1D"
-                         : page.controller && page.controller.gridData.event === "win" ? "#14532D"
-                         : "#334155"
-                    border.width: 2
-                    border.color: "#FFFFFF"
+                    color: page.controller && page.controller.gridData.event === "ghost" ? theme.redDark
+                         : page.controller && page.controller.gridData.event === "win" ? theme.greenDark
+                         : theme.muted
+                    border.width: 1
+                    border.color: theme.divider
 
                     Label {
                         id: eventLabel
                         anchors.centerIn: parent
                         text: page.controller && page.controller.gridData ? page.controller.gridData.message : ""
-                        font.pixelSize: theme.body
-                        font.bold: true
-                        color: "#FFFFFF"
+                        font.pixelSize: theme.small
+                        font.weight: Font.DemiBold
+                        color: theme.card
                         elide: Text.ElideRight
                     }
                 }
@@ -328,27 +335,13 @@ Item {
                 Layout.fillHeight: true
                 spacing: 6
 
-                RowLayout {
+                HaiSegmented {
+                    objectName: "difficultySegmented"
                     Layout.fillWidth: true
-                    spacing: 6
-
-                    HaiButton {
-                        objectName: "difficultyNormal"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        text: "Normal"
-                        textSize: theme.small
-                        kind: page.controller && page.controller.difficulty === "normal" ? "primary" : "secondary"
-                        onClicked: page.controller.setDifficulty("normal")
-                    }
-                    HaiButton {
-                        objectName: "difficultyHard"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 38
-                        text: "Difícil"
-                        textSize: theme.small
-                        kind: page.controller && page.controller.difficulty === "hard" ? "primary" : "secondary"
-                        onClicked: page.controller.setDifficulty("hard")
+                    options: ["Normal", "Difícil"]
+                    currentIndex: page.controller && page.controller.difficulty === "hard" ? 1 : 0
+                    onSelected: function(index) {
+                        page.controller.setDifficulty(index === 0 ? "normal" : "hard")
                     }
                 }
 
@@ -362,6 +355,7 @@ Item {
                         Layout.preferredHeight: 44
                         text: "+50 ep"
                         textSize: theme.small
+                        kind: "secondary"
                         onClicked: page.controller.trainEpisodes(50)
                     }
                     HaiButton {
@@ -380,7 +374,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 48
                     text: page.controller && page.controller.playing ? "Pausar" : "Assistir"
-                    kind: page.controller && page.controller.playing ? "danger" : "success"
+                    kind: "primary"
                     onClicked: page.controller.togglePlay()
                 }
 
@@ -412,7 +406,7 @@ Item {
                     objectName: "arrowsButton"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 40
-                    text: (page.controller && page.controller.showArrows ? "[x] " : "[ ] ") + "Setas"
+                    text: "Setas"
                     kind: page.controller && page.controller.showArrows ? "primary" : "secondary"
                     textSize: theme.small
                     onClicked: page.controller.toggleArrows()
@@ -421,10 +415,10 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 16
-                    color: "#F8FAFC"
+                    radius: 8
+                    color: theme.card
                     border.width: 1
-                    border.color: theme.border
+                    border.color: theme.divider
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -435,7 +429,7 @@ Item {
                             Layout.fillWidth: true
                             text: "Progresso"
                             font.pixelSize: theme.small
-                            font.bold: true
+                            font.weight: Font.DemiBold
                             color: theme.text
                         }
 
@@ -452,7 +446,7 @@ Item {
                             Label {
                                 text: page.controller ? page.controller.episodes : 0
                                 font.pixelSize: theme.body
-                                font.bold: true
+                                font.weight: Font.DemiBold
                                 color: theme.text
                             }
                         }
@@ -470,25 +464,25 @@ Item {
                             Label {
                                 text: (page.controller ? Math.round(page.controller.winRate) : 0) + "%"
                                 font.pixelSize: theme.title
-                                font.bold: true
+                                font.weight: Font.DemiBold
                                 color: page.controller && page.controller.winRate >= 75 ? theme.green
-                                     : page.controller && page.controller.winRate >= 40 ? "#B45309"
+                                     : page.controller && page.controller.winRate >= 40 ? theme.muted
                                      : theme.red
                             }
                         }
 
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 10
-                            radius: 5
-                            color: "#E2E8F0"
+                            Layout.preferredHeight: 8
+                            radius: 4
+                            color: theme.disabledBg
 
                             Rectangle {
                                 width: parent.width * Math.max(0, Math.min(1, (page.controller ? page.controller.winRate : 0) / 100))
                                 height: parent.height
-                                radius: 5
+                                radius: 4
                                 color: page.controller && page.controller.winRate >= 75 ? theme.green
-                                     : page.controller && page.controller.winRate >= 40 ? "#F59E0B"
+                                     : page.controller && page.controller.winRate >= 40 ? theme.muted
                                      : theme.red
                             }
                         }
@@ -508,7 +502,7 @@ Item {
                             wrapMode: Text.Wrap
                             verticalAlignment: Text.AlignTop
                             font.pixelSize: theme.small
-                            color: theme.infoFg
+                            color: theme.muted
                         }
                     }
                 }

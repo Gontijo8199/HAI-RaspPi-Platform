@@ -18,22 +18,27 @@ Item {
         "O céu fica azul porque",
         "Um bom amigo sempre"
     ]
-    readonly property var cardColors: [
-        theme.blue,
-        theme.green,
-        theme.infoFg,
-        theme.blueDark,
-        theme.greenDark
+    readonly property var modeOptions: [
+        { label: "Adivinhar", name: "modeGuess" },
+        { label: "Explorar", name: "modeExplore" }
     ]
+    readonly property var creativityOptions: [
+        { label: "Calma", name: "creativityCalma" },
+        { label: "Normal", name: "creativityNormal" },
+        { label: "Criativa", name: "creativityCriativa" }
+    ]
+    readonly property var creativityValues: [0.3, 1.0, 1.6]
 
     function isPreset(value) {
         return page.controller && Math.abs(page.controller.temperature - value) < 0.05
     }
 
-    function wordColor(index) {
-        if (!(index >= 0))
-            return theme.blue
-        return page.cardColors[index % page.cardColors.length]
+    function creativityIndex() {
+        if (page.isPreset(0.3))
+            return 0
+        if (page.isPreset(1.6))
+            return 2
+        return 1
     }
 
     function feedbackColor() {
@@ -81,11 +86,41 @@ Item {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            HaiSegmented {
+                Layout.preferredWidth: 260
+                Layout.preferredHeight: 46
+                options: page.modeOptions
+                currentIndex: page.isQuiz ? 0 : 1
+                enabled: page.controller !== null
+                onSelected: function(index) {
+                    if (!page.controller)
+                        return
+                    page.hideKeyboard()
+                    page.controller.setMode(index === 0 ? "quiz" : "explore")
+                }
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Label {
+                objectName: "scoreText"
+                visible: page.isQuiz
+                text: page.controller ? page.controller.scoreText : ""
+                font.pixelSize: theme.small
+                font.family: "monospace"
+                color: theme.muted
+            }
+        }
+
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: sentenceColumn.implicitHeight + 20
             visible: !page.keyboardOpen
-            radius: 16
+            radius: 8
             color: theme.card
             border.width: 1
             border.color: theme.divider
@@ -146,7 +181,7 @@ Item {
 
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 56
+                Layout.preferredHeight: 52
 
                 TextField {
                     id: prompt
@@ -161,9 +196,9 @@ Item {
                     inputMethodHints: Qt.ImhNoPredictiveText
                     background: Rectangle {
                         color: theme.card
-                        radius: 12
-                        border.width: prompt.activeFocus ? 2 : 1
-                        border.color: prompt.activeFocus ? theme.blue : theme.border
+                        radius: 6
+                        border.width: 1
+                        border.color: prompt.activeFocus ? theme.blue : theme.divider
                     }
                     onTextChanged: {
                         if (page.controller && text !== page.controller.text)
@@ -180,10 +215,10 @@ Item {
                     objectName: "micButton"
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.rightMargin: 6
+                    anchors.rightMargin: 4
                     text: page.controller ? page.controller.micLabel : ""
                     textSize: theme.small
-                    kind: page.controller ? page.controller.micKind : "secondary"
+                    kind: page.controller && page.controller.recording ? "danger" : "secondary"
                     enabled: page.controller ? page.controller.micEnabled : false
                     onClicked: page.controller.toggleMic()
                 }
@@ -191,7 +226,7 @@ Item {
 
             HaiButton {
                 objectName: "predictButton"
-                text: page.controller && page.controller.busy ? "Pensando…" : "Prever próxima"
+                text: page.controller && page.controller.busy ? "Pensando…" : "Prever"
                 enabled: page.controller && !page.controller.busy
                 onClicked: {
                     page.hideKeyboard()
@@ -201,49 +236,12 @@ Item {
 
             HaiButton {
                 objectName: "resetButton"
-                text: "↺ Limpar"
+                text: "Limpar"
                 kind: "secondary"
                 onClicked: {
                     page.hideKeyboard()
                     page.controller.reset()
                 }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            visible: !page.keyboardOpen
-
-            HaiButton {
-                objectName: "modeGuess"
-                text: "Adivinhar"
-                textSize: theme.small
-                kind: page.isQuiz ? "primary" : "secondary"
-                onClicked: {
-                    page.hideKeyboard()
-                    page.controller.setMode("quiz")
-                }
-            }
-            HaiButton {
-                objectName: "modeExplore"
-                text: "Explorar"
-                textSize: theme.small
-                kind: page.controller && page.controller.mode === "explore"
-                      ? "primary" : "secondary"
-                onClicked: {
-                    page.hideKeyboard()
-                    page.controller.setMode("explore")
-                }
-            }
-            Item { Layout.fillWidth: true }
-            Label {
-                objectName: "scoreText"
-                visible: page.isQuiz
-                text: page.controller ? page.controller.scoreText : ""
-                font.pixelSize: theme.small
-                font.bold: true
-                color: theme.text
             }
         }
 
@@ -260,13 +258,12 @@ Item {
                       : "Toque numa palavra para continuar a frase."
                 wrapMode: Text.Wrap
                 font.pixelSize: theme.small
-                font.bold: true
-                color: theme.text
+                color: theme.muted
             }
             Label {
                 objectName: "feedback"
                 Layout.fillWidth: true
-                Layout.minimumHeight: 20
+                Layout.minimumHeight: 18
                 visible: text !== ""
                 text: page.controller ? page.controller.feedback : ""
                 wrapMode: Text.Wrap
@@ -278,7 +275,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 76
+            Layout.preferredHeight: 68
             visible: !page.keyboardOpen
             spacing: 10
 
@@ -297,61 +294,67 @@ Item {
                                                        && !card.isTop
                     objectName: "option" + index
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    Layout.preferredHeight: 68
                     Layout.minimumWidth: 120
-                    radius: 14
+                    radius: 8
+                    clip: true
                     color: card.topVisible ? theme.infoBg
                            : card.wrongChosen ? theme.errorBg : theme.card
-                    border.width: card.topVisible || card.wrongChosen ? 3 : 2
+                    border.width: 1
                     border.color: card.topVisible ? theme.green
                                   : card.wrongChosen ? theme.red
-                                  : page.wordColor(card.index)
+                                  : theme.divider
                     opacity: page.controller && page.controller.busy ? 0.6 : 1
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
                         anchors.topMargin: 8
-                        anchors.bottomMargin: 6
-                        spacing: 3
+                        anchors.bottomMargin: 8
+                        spacing: 0
 
                         Label {
                             Layout.fillWidth: true
+                            Layout.fillHeight: true
                             horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
                             text: card.token
-                            font.pixelSize: 20
+                            font.pixelSize: 18
                             font.bold: true
                             color: card.topVisible ? theme.green
                                    : card.wrongChosen ? theme.red : theme.text
                             elide: Text.ElideRight
                         }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 8
-                            radius: 4
-                            color: theme.disabledBg
-                            opacity: page.showProbabilities ? 1 : 0
-
-                            Rectangle {
-                                width: parent.width * Math.min(1, card.prob)
-                                height: parent.height
-                                radius: 4
-                                color: card.topVisible ? theme.green
-                                       : card.wrongChosen ? theme.red
-                                       : page.wordColor(card.index)
-                            }
-                        }
                         Label {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                             text: card.probText
-                            font.pixelSize: theme.small
-                            font.bold: card.topVisible
+                            font.pixelSize: theme.tiny
+                            font.family: "monospace"
+                            visible: page.showProbabilities
                             color: card.topVisible ? theme.green
                                    : card.wrongChosen ? theme.red : theme.muted
-                            opacity: page.showProbabilities ? 1 : 0
                         }
+                    }
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 3
+                        color: theme.divider
+                    }
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        height: 3
+                        width: page.showProbabilities
+                               ? parent.width * Math.min(1, card.prob)
+                               : parent.width
+                        color: card.topVisible ? theme.green
+                               : card.wrongChosen ? theme.red
+                               : theme.blue
                     }
 
                     MouseArea {
@@ -384,8 +387,8 @@ Item {
             HaiButton {
                 objectName: "nextWordButton"
                 visible: page.isQuiz && page.controller.revealed
-                text: "Próxima palavra →"
-                kind: "success"
+                text: "Próxima palavra"
+                kind: "secondary"
                 textSize: theme.small
                 onClicked: {
                     page.hideKeyboard()
@@ -406,35 +409,25 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: 12
             visible: !page.keyboardOpen
 
             Label {
-                text: "Criatividade:"
+                text: "Criatividade"
                 font.pixelSize: theme.small
-                font.bold: true
+                font.weight: Font.DemiBold
                 color: theme.muted
             }
-            HaiButton {
-                objectName: "creativityCalma"
-                text: "Calma"
-                textSize: theme.small
-                kind: page.isPreset(0.3) ? "primary" : "secondary"
-                onClicked: page.controller.setTemperature(0.3)
-            }
-            HaiButton {
-                objectName: "creativityNormal"
-                text: "Normal"
-                textSize: theme.small
-                kind: page.isPreset(1.0) ? "primary" : "secondary"
-                onClicked: page.controller.setTemperature(1.0)
-            }
-            HaiButton {
-                objectName: "creativityCriativa"
-                text: "Criativa"
-                textSize: theme.small
-                kind: page.isPreset(1.6) ? "primary" : "secondary"
-                onClicked: page.controller.setTemperature(1.6)
+            HaiSegmented {
+                Layout.preferredWidth: 300
+                Layout.preferredHeight: 46
+                options: page.creativityOptions
+                currentIndex: page.creativityIndex()
+                enabled: page.controller !== null
+                onSelected: function(index) {
+                    if (page.controller)
+                        page.controller.setTemperature(page.creativityValues[index])
+                }
             }
             Item { Layout.fillWidth: true }
         }

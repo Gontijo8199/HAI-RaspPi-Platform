@@ -31,7 +31,7 @@ Item {
 
             HaiButton {
                 objectName: "hideKeyboardButton"
-                text: "⌨️ Fechar teclado"
+                text: "Fechar teclado"
                 kind: "ghost"
                 textSize: theme.small
                 visible: prompt.activeFocus || Qt.inputMethod.visible
@@ -44,7 +44,7 @@ Item {
             objectName: "imageFrame"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: 18
+            radius: 8
             color: theme.card
             border.width: 1
             border.color: theme.divider
@@ -103,48 +103,47 @@ Item {
                     onTextChanged: if (page.controller) page.controller.setPromptText(text)
                     background: Rectangle {
                         color: theme.card
-                        radius: 12
-                        border.width: prompt.activeFocus ? 2 : 1
-                        border.color: prompt.activeFocus ? theme.blue : theme.border
+                        radius: 6
+                        border.width: 1
+                        border.color: prompt.activeFocus ? theme.blue : theme.divider
                     }
 
                     Button {
                         objectName: "micButton"
                         anchors.right: parent.right
-                        anchors.rightMargin: 4
+                        anchors.rightMargin: 6
                         anchors.verticalCenter: parent.verticalCenter
                         width: 46
-                        height: 46
+                        height: 40
                         focusPolicy: Qt.NoFocus
                         enabled: page.controller ? page.controller.micEnabled : false
-                        text: page.recording ? "■" : "🎤"
+                        text: page.recording ? "■" : "Falar"
                         Accessible.name: page.controller ? page.controller.micLabel : "Ditado por voz"
                         onClicked: page.controller.toggleMic()
 
                         contentItem: Text {
                             text: parent.text
-                            font.pixelSize: 22
-                            color: page.recording ? "#ffffff" : theme.text
+                            font.pixelSize: theme.small
+                            color: !parent.enabled ? theme.hint
+                                 : page.recording ? theme.red : theme.muted
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
 
                         background: Rectangle {
-                            radius: width / 2
-                            color: !parent.enabled ? theme.disabledBg
-                                 : page.recording ? (parent.down ? theme.redDark : theme.red)
-                                 : parent.down ? theme.pressed : theme.card
-                            border.width: 1
-                            border.color: page.recording ? theme.red : theme.border
+                            radius: 6
+                            color: page.recording ? theme.errorBg : "transparent"
+                            border.width: page.recording ? 1 : 0
+                            border.color: theme.red
                         }
                     }
                 }
 
                 HaiButton {
                     objectName: "generateButton"
-                    Layout.preferredWidth: 190
+                    Layout.preferredWidth: 120
                     Layout.alignment: Qt.AlignVCenter
-                    text: page.controller && page.controller.busy ? "Gerando…" : "Gerar imagem"
+                    text: page.controller && page.controller.busy ? "Gerando…" : "Gerar"
                     enabled: page.controller && !page.controller.busy
                     onClicked: {
                         page.hideKeyboard()

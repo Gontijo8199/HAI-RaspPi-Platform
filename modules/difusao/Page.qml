@@ -9,6 +9,20 @@ Item {
 
     property var controller
 
+    readonly property var presetTitles: page.controller
+        ? page.controller.presets.map(function(preset) { return preset.title })
+        : []
+
+    function presetIndex() {
+        if (!page.controller)
+            return 0
+        var presets = page.controller.presets
+        for (var i = 0; i < presets.length; i++)
+            if (presets[i].prompt === page.controller.activePrompt)
+                return i
+        return 0
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.leftMargin: 16
@@ -23,53 +37,80 @@ Item {
             onBack: page.controller.back()
         }
 
+        HaiSegmented {
+            objectName: "presetSelector"
+            Layout.fillWidth: true
+            options: page.presetTitles
+            currentIndex: page.presetIndex()
+            onSelected: function(index) {
+                if (!page.controller)
+                    return
+                var presets = page.controller.presets
+                if (index >= 0 && index < presets.length)
+                    page.controller.selectPreset(presets[index].id)
+            }
+        }
+
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 16
 
             ColumnLayout {
-                Layout.preferredWidth: 320
+                Layout.preferredWidth: 260
+                Layout.fillWidth: false
                 Layout.fillHeight: true
                 spacing: 8
 
                 Label {
-                    text: "Escolha uma cena pronta:"
+                    Layout.fillWidth: true
+                    text: "Ruído restante"
                     font.pixelSize: theme.small
+                    color: theme.muted
+                }
+
+                Label {
+                    objectName: "noiseLabel"
+                    text: page.controller ? page.controller.noisePct + "%" : ""
+                    font.pixelSize: theme.title
                     font.bold: true
                     color: theme.text
                 }
 
-                GridLayout {
+                Rectangle {
+                    objectName: "noiseTrack"
                     Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 8
-                    rowSpacing: 8
+                    height: 8
+                    radius: 4
+                    color: theme.disabledBg
 
-                    Repeater {
-                        model: page.controller ? page.controller.presets : []
-                        delegate: HaiButton {
-                            required property var modelData
-                            objectName: "presetButton_" + modelData.id
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: theme.touchMin + 8
-                            text: modelData.title
-                            textSize: theme.small
-                            leftPadding: 8
-                            rightPadding: 8
-                            kind: page.controller && page.controller.activePrompt === modelData.prompt ? "primary" : "secondary"
-                            onClicked: page.controller.selectPreset(modelData.id)
-                        }
+                    Rectangle {
+                        objectName: "noiseFill"
+                        width: parent.width * (page.controller ? page.controller.noisePct / 100 : 0)
+                        height: parent.height
+                        radius: 4
+                        color: theme.blue
                     }
                 }
 
+                Label {
+                    objectName: "stepHint"
+                    Layout.fillWidth: true
+                    text: page.controller ? page.controller.stepHint : ""
+                    wrapMode: Text.Wrap
+                    font.pixelSize: theme.body
+                    color: theme.text
+                }
+
+                Item { Layout.fillHeight: true }
+
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: theme.touchMin
-                    radius: 10
-                    color: theme.infoBg
+                    implicitHeight: 32
+                    radius: 6
+                    color: theme.blockBg
                     border.width: 1
-                    border.color: theme.border
+                    border.color: theme.divider
 
                     Label {
                         objectName: "sourceBadge"
@@ -79,79 +120,14 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
                         font.pixelSize: theme.small
-                        font.bold: true
-                        color: theme.infoFg
-                    }
-                }
-
-                Item { Layout.fillHeight: true }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    HaiButton {
-                        objectName: "prevButton"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: theme.touchMin
-                        text: "◀ Anterior"
-                        kind: "secondary"
-                        textSize: theme.small
-                        leftPadding: 4
-                        rightPadding: 4
-                        onClicked: page.controller.prevStep()
-                    }
-                    HaiButton {
-                        objectName: "playButton"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: theme.touchMin
-                        text: page.controller && page.controller.playing ? "⏸ Pausar" : "▶ Animar"
-                        kind: page.controller && page.controller.playing ? "danger" : "success"
-                        textSize: theme.small
-                        leftPadding: 4
-                        rightPadding: 4
-                        onClicked: page.controller.togglePlay()
-                    }
-                    HaiButton {
-                        objectName: "nextButton"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: theme.touchMin
-                        text: "Próximo ▶"
-                        kind: "secondary"
-                        textSize: theme.small
-                        leftPadding: 4
-                        rightPadding: 4
-                        onClicked: page.controller.nextStep()
-                    }
-                }
-
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: 6
-                    columnSpacing: 2
-                    rowSpacing: 2
-
-                    Repeater {
-                        model: page.controller ? page.controller.totalSteps : 0
-                        delegate: HaiButton {
-                            required property int index
-                            objectName: "stepDot" + index
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: theme.touchMin
-                            text: index + 1
-                            textSize: theme.small
-                            leftPadding: 0
-                            rightPadding: 0
-                            kind: page.controller && page.controller.step === index ? "primary" : "secondary"
-                            onClicked: page.controller.setStep(index)
-                        }
+                        color: theme.muted
                     }
                 }
 
                 Label {
                     objectName: "status"
                     Layout.fillWidth: true
-                    Layout.minimumHeight: 24
+                    Layout.minimumHeight: 36
                     text: page.controller ? page.controller.status : ""
                     wrapMode: Text.Wrap
                     font.pixelSize: theme.small
@@ -179,7 +155,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 14
+                    radius: 8
                     color: theme.card
                     border.width: 1
                     border.color: theme.divider
@@ -209,51 +185,39 @@ Item {
                     Layout.fillWidth: true
                     spacing: 8
 
-                    Label {
-                        text: "Ruído restante:"
-                        font.pixelSize: theme.body
-                        color: theme.text
+                    HaiButton {
+                        objectName: "prevButton"
+                        text: "Anterior"
+                        kind: "secondary"
+                        textSize: theme.small
+                        onClicked: page.controller.prevStep()
                     }
-                    Label {
-                        objectName: "noiseLabel"
-                        text: page.controller ? page.controller.noisePct + "%" : ""
-                        font.pixelSize: theme.body
-                        font.bold: true
-                        color: page.controller && page.controller.noisePct > 40 ? theme.red : theme.green
+
+                    HaiButton {
+                        objectName: "playButton"
+                        text: page.controller && page.controller.playing ? "Pausar" : "Reproduzir"
+                        textSize: theme.small
+                        onClicked: page.controller.togglePlay()
                     }
+
+                    HaiButton {
+                        objectName: "nextButton"
+                        text: "Próximo"
+                        kind: "secondary"
+                        textSize: theme.small
+                        onClicked: page.controller.nextStep()
+                    }
+
                     Item { Layout.fillWidth: true }
+
                     Label {
                         objectName: "stepLabel"
-                        text: page.controller ? "Passo " + (page.controller.step + 1) + " de " + page.controller.totalSteps : ""
+                        text: page.controller
+                            ? "Passo " + (page.controller.step + 1) + " de " + page.controller.totalSteps
+                            : ""
                         font.pixelSize: theme.small
                         color: theme.muted
                     }
-                }
-
-                Rectangle {
-                    objectName: "noiseTrack"
-                    Layout.fillWidth: true
-                    height: 14
-                    radius: 7
-                    color: theme.disabledBg
-
-                    Rectangle {
-                        objectName: "noiseFill"
-                        width: parent.width * (page.controller ? page.controller.noisePct / 100 : 0)
-                        height: parent.height
-                        radius: 7
-                        color: page.controller && page.controller.noisePct > 40 ? theme.red : theme.green
-                    }
-                }
-
-                Label {
-                    objectName: "stepHint"
-                    Layout.fillWidth: true
-                    text: page.controller ? page.controller.stepHint : ""
-                    wrapMode: Text.Wrap
-                    font.pixelSize: theme.body
-                    font.bold: true
-                    color: theme.text
                 }
             }
         }

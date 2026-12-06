@@ -60,10 +60,10 @@ Item {
                         width: Math.min(boardHolder.width, boardHolder.height)
                         height: width
                         anchors.centerIn: parent
-                        radius: 16
+                        radius: 8
                         color: theme.card
-                        border.width: 2
-                        border.color: theme.border
+                        border.width: 1
+                        border.color: theme.divider
                         clip: true
 
                         Canvas {
@@ -190,7 +190,7 @@ Item {
                         Layout.fillWidth: true
                         text: "Ver grade 28×28"
                         textSize: theme.small
-                        kind: page.controller && page.controller.showGrid ? "success" : "secondary"
+                        kind: page.controller && page.controller.showGrid ? "primary" : "secondary"
                         onClicked: page.controller.toggleGrid()
                     }
                 }
@@ -214,8 +214,8 @@ Item {
                 Rectangle {
                     objectName: "predictionCard"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 118
-                    radius: 14
+                    Layout.preferredHeight: 112
+                    radius: 8
                     color: theme.card
                     border.width: 1
                     border.color: theme.divider
@@ -270,7 +270,7 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 14
+                    radius: 8
                     color: theme.card
                     border.width: 1
                     border.color: theme.divider
@@ -301,8 +301,8 @@ Item {
                                 Rectangle {
                                     objectName: "probabilityTrack" + digit
                                     Layout.fillWidth: true
-                                    height: 16
-                                    radius: 8
+                                    height: 14
+                                    radius: 7
                                     color: theme.disabledBg
 
                                     Rectangle {
