@@ -33,6 +33,11 @@ class RLController(QObject):
         self._learner = PacManQLearner()
         self._show_arrows = False
         self._closed = False
+        self._episodes = 0
+        self._avg_reward = 0.0
+        self._win_rate = 0.0
+        self._ghost_deaths = 0
+        self._insight = ""
         self._timer = QTimer(self)
         self._timer.setInterval(DEMO_INTERVAL_MS)
         self._timer.timeout.connect(self._tick)
@@ -52,6 +57,9 @@ class RLController(QObject):
 
     def _get_win_rate(self) -> float:
         return self._win_rate
+
+    def _get_ghost_deaths(self) -> int:
+        return self._ghost_deaths
 
     def _get_insight(self) -> str:
         return self._insight
@@ -85,6 +93,7 @@ class RLController(QObject):
     episodes = Property(int, _get_episodes, notify=changed)
     avgReward = Property(float, _get_avg_reward, notify=changed)
     winRate = Property(float, _get_win_rate, notify=changed)
+    ghostDeaths = Property(int, _get_ghost_deaths, notify=changed)
     insight = Property(str, _get_insight, notify=changed)
     playing = Property(bool, _get_playing, notify=changed)
     showArrows = Property(bool, _get_show_arrows, notify=changed)
@@ -174,7 +183,7 @@ class RLController(QObject):
         self._learner.reset()
         self._refresh()
         if note:
-            self._insight = "Regra alterada! Toque em +50 ou +300 para a IA aprender de novo."
+            self._insight = "Regra alterada! Toque em +50 ou +200 para a IA aprender de novo."
         self.changed.emit()
 
     def _tick(self) -> None:
@@ -189,4 +198,5 @@ class RLController(QObject):
         self._episodes = data["episodes"]
         self._avg_reward = data["avg_reward"]
         self._win_rate = data["win_rate"]
+        self._ghost_deaths = data["ghost_deaths"]
         self._insight = data["insight"]

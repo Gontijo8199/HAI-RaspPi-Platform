@@ -12,7 +12,17 @@ def test_treinar_atualiza_episodios_e_estatisticas():
     assert c.episodes == 0
     c.trainEpisodes(50)
     assert c.episodes == 50
+    assert 30 <= c.winRate <= 75
+    assert c.ghostDeaths > 0
     assert c.insight
+    c.close()
+
+
+def test_duzentos_episodios_aprendem_de_verdade():
+    c = make()
+    c.trainEpisodes(200)
+    assert c.episodes == 200
+    assert c.winRate >= 85
     c.close()
 
 
@@ -81,6 +91,15 @@ def test_reset_zera_episodios_e_politica():
     assert c.episodes == 0
     assert len(c.gridData["trail"]) == 1
     assert not any(any(line) for line in c.gridData["arrows"])
+    c.close()
+
+
+def test_grid_data_tem_dois_fantasmas_e_tres_moedas():
+    c = make()
+    assert c.gridData["rows"] == 7 and c.gridData["cols"] == 9
+    assert len(c.gridData["ghosts"]) == 2
+    assert len(c.gridData["coins"]) == 3
+    assert c.gridData["total_coins"] == 3
     c.close()
 
 
