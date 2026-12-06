@@ -14,9 +14,10 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from api.llm_client import LLMError
 from modules.proxima_palavra.logic import (
     PRESET_PROMPTS,
-    append_token,
+    append_word,
     apply_temperature,
     evaluate_guess,
+    plain_token,
     shuffle_for_quiz,
 )
 from stt.dictation import VoiceDictation
@@ -26,8 +27,8 @@ _ROLES = ["token", "prob", "probText", "isTop", "isChosen"]
 _MODES = ("quiz", "explore")
 _TEMP_RANGE = (0.1, 2.5)
 _GUIDES = {
-    "quiz": "Qual palavra você acha que a IA escolheu como mais provável?",
-    "explore": "Toque numa palavra para continuar o texto.",
+    "quiz": "Toque na palavra que você acha que a IA vai escolher.",
+    "explore": "Toque numa palavra para continuar a frase.",
 }
 
 
@@ -58,7 +59,8 @@ class NextWordController(QObject):
         self._status = ""
         self._error = False
         self._wins = 0
-        self._rounds = 0
+        self._errors = 0
+        self._streak = 0
         self._base: list[tuple[str, float]] = []
         self._display: list[tuple[str, float]] = []
         self._chosen = ""
@@ -95,10 +97,19 @@ class NextWordController(QObject):
         return self._feedback_kind
 
     def _get_score_text(self) -> str:
-        return f"Acertos: {self._wins} / {self._rounds}"
+        return f"Acertos: {self._wins} · Erros: {self._errors} · Sequência: {self._streak}"
+
+    def _get_wins(self) -> int:
+        return self._wins
+
+    def _get_errors(self) -> int:
+        return self._errors
+
+    def _get_streak(self) -> int:
+        return self._streak
 
     def _get_rounds(self) -> int:
-        return self._rounds
+        return self._wins + self._errors
 
     def _get_status(self) -> str:
         return self._status
@@ -119,7 +130,7 @@ class NextWordController(QObject):
             return "■ Parar", "danger", True
         if self._transcribing:
             return "Transcrevendo…", "secondary", False
-        return "🎤 Falar", "success", not self._busy
+        return "Falar", "success", not self._busy
 
     def _get_mic_label(self) -> str:
         return self._mic()[0]
@@ -142,6 +153,9 @@ class NextWordController(QObject):
     feedback = Property(str, _get_feedback, notify=changed)
     feedbackKind = Property(str, _get_feedback_kind, notify=changed)
     scoreText = Property(str, _get_score_text, notify=changed)
+    wins = Property(int, _get_wins, notify=changed)
+    errors = Property(int, _get_errors, notify=changed)
+    streak = Property(int, _get_streak, notify=changed)
     rounds = Property(int, _get_rounds, notify=changed)
     status = Property(str, _get_status, notify=changed)
     error = Property(bool, _get_error, notify=changed)
@@ -228,17 +242,21 @@ class NextWordController(QObject):
             if self._revealed:
                 return
             result = evaluate_guess(self._base, token)
-            self._chosen = token
+            self._chosen = plain_token(token)
             self._revealed = True
             self._feedback = result["message"]
-            self._feedback_kind = "success" if result["correct"] else "error"
-            self._rounds += 1
             if result["correct"]:
                 self._wins += 1
+                self._streak += 1
+                self._feedback_kind = "success"
+            else:
+                self._errors += 1
+                self._streak = 0
+                self._feedback_kind = "error"
             self._rebuild()
             self.changed.emit()
             return
-        self._text = append_token(self._text, token)
+        self._text = append_word(self._text, token)
         self._feedback = ""
         self._feedback_kind = ""
         self._chosen = ""
@@ -247,23 +265,7 @@ class NextWordController(QObject):
 
     @Slot(int)
     def playWord(self, index: int) -> None:
-        if self._closed or self._busy or not 0 <= index < len(self._display):
-            return
-        token = self._display[index][0]
-        result = evaluate_guess(self._base, token)
-        self._text = append_token(self._text, token)
-        self._rounds += 1
-        if result["correct"]:
-            self._wins += 1
-            message = "Acertou a favorita da IA!"
-            kind = "success"
-        else:
-            message = f'Escolha criativa! A favorita era "{result["top_token"]}".'
-            kind = "info"
-        self.predict()
-        self._feedback = message
-        self._feedback_kind = kind
-        self.changed.emit()
+        self.chooseOption(index)
 
     @Slot()
     def continueNext(self) -> None:
@@ -272,7 +274,7 @@ class NextWordController(QObject):
         top = self._top_token()
         if not top:
             return
-        self._text = append_token(self._text, top)
+        self._text = append_word(self._text, top)
         self._revealed = False
         self._feedback = ""
         self._feedback_kind = ""
@@ -286,7 +288,8 @@ class NextWordController(QObject):
             return
         self._text = ""
         self._wins = 0
-        self._rounds = 0
+        self._errors = 0
+        self._streak = 0
         self._invalidate()
         self.changed.emit()
 
@@ -358,24 +361,25 @@ class NextWordController(QObject):
         else:
             entries = sorted(entries, key=lambda item: item[1], reverse=True)
         self._display = entries
-        top = self._top_token()
+        top = plain_token(self._top_token())
         visible = self._mode == "explore" or self._revealed
         self._options.clear()
         for token, prob in entries:
+            clean = plain_token(token)
             self._options.append(
                 {
-                    "token": token,
+                    "token": clean,
                     "prob": prob,
                     "probText": f"{round(prob * 100)}%",
-                    "isTop": visible and token == top,
-                    "isChosen": self._revealed and token == self._chosen,
+                    "isTop": visible and clean == top,
+                    "isChosen": self._revealed and clean == self._chosen,
                 }
             )
 
     def _on_dictated(self, text: str) -> None:
         if self._closed:
             return
-        self._text = append_token(self._text, text)
+        self._text = append_word(self._text, text)
         self._invalidate()
         self._status = "Fale mais ou toque em Prever próxima."
         self.changed.emit()

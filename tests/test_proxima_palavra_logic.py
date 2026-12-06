@@ -3,10 +3,13 @@
 import pytest
 
 from modules.proxima_palavra.logic import (
+    CONTINUATION_MARK,
     PRESET_PROMPTS,
     append_token,
+    append_word,
     apply_temperature,
     evaluate_guess,
+    plain_token,
     shuffle_for_quiz,
 )
 
@@ -51,6 +54,17 @@ def test_append_token_palavras_e_pontuacao():
     assert append_token("Oi ", "mundo") == "Oi mundo"
     assert append_token("Olá", "  mundo  ") == "Olá mundo"
     assert append_token("Olá", "   ") == "Olá"
+
+
+def test_append_word_junta_continuacoes_sem_espaco():
+    assert append_word("Era uma vez um robô que atra", CONTINUATION_MARK + "vessa") == (
+        "Era uma vez um robô que atravessa"
+    )
+    assert append_word("Ele fez a po", CONTINUATION_MARK + "ção") == "Ele fez a poção"
+    assert append_word("Ele", CONTINUATION_MARK + "s") == "Eles"
+    assert append_word("Ele", "s", continuation=True) == "Eles"
+    assert append_word("Ele", "s") == "Ele s"
+    assert plain_token(CONTINUATION_MARK + "ção") == "ção"
 
 
 def test_evaluate_guess_acerto_e_erro():

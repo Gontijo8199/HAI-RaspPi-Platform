@@ -21,6 +21,7 @@ _PUNCTUATION = ",.;:!?…"
 _MIN_TEMPERATURE = 0.1
 _MAX_TEMPERATURE = 2.5
 _EPSILON = 1e-12
+CONTINUATION_MARK = "\u200b"
 
 
 def apply_temperature(
@@ -37,17 +38,28 @@ def apply_temperature(
     return [(token, weight / total) for (token, _prob), weight in zip(candidates, weights)]
 
 
-def append_token(text: str, token: str) -> str:
-    """Junta a palavra ao texto, sem espaço antes de pontuação."""
+def plain_token(token: str) -> str:
+    """Remove o marcador invisível de continuação usado pelo modelo local."""
+    return token.replace(CONTINUATION_MARK, "").strip()
+
+
+def append_word(text: str, token: str, continuation: bool = False) -> str:
+    """Junta a palavra ao texto, sem espaço antes de pontuação ou continuação."""
     token = token.strip()
+    if token.startswith(CONTINUATION_MARK):
+        continuation = True
+        token = plain_token(token)
     if not token:
         return text
     text = text.rstrip()
     if not text:
         return token
-    if token[0] in _PUNCTUATION:
+    if continuation or token[0] in _PUNCTUATION:
         return text + token
     return f"{text} {token}"
+
+
+append_token = append_word
 
 
 def evaluate_guess(candidates: list[tuple[str, float]], chosen_token: str) -> dict:
@@ -59,12 +71,14 @@ def evaluate_guess(candidates: list[tuple[str, float]], chosen_token: str) -> di
             "message": "Ainda não há palavras para avaliar.",
         }
     top_token, top_prob = max(candidates, key=lambda item: item[1])
-    correct = chosen_token.strip() == top_token
+    top_token = plain_token(top_token)
+    chosen = plain_token(chosen_token)
+    correct = chosen == top_token
     percent = round(top_prob * 100)
     if correct:
         message = f'Você acertou! A IA escolheu "{top_token}" ({percent}%).'
     else:
-        message = f'A IA escolheu "{top_token}" ({percent}%), não "{chosen_token.strip()}".'
+        message = f'A IA escolheu "{top_token}" ({percent}%), não "{chosen}".'
     return {"top_token": top_token, "correct": correct, "message": message}
 
 

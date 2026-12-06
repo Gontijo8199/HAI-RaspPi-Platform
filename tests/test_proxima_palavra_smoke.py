@@ -18,6 +18,8 @@ async def test_pagina_carrega_e_os_fluxos_basicos_funcionam(make_app):
         "resetButton",
         "instruction",
         "status",
+        "modeGuess",
+        "modeExplore",
     ):
         assert find(window, name) is not None, name
 
@@ -26,7 +28,8 @@ async def test_pagina_carrega_e_os_fluxos_basicos_funcionam(make_app):
         bottom = item.mapToScene(item.boundingRect().bottomRight())
         assert item.height() >= 48, name
         assert bottom.y() <= window.height() and bottom.x() <= window.width(), name
-    assert find(window, "scoreText") is None
+    assert app.page.scoreText == "Acertos: 0 · Erros: 0 · Sequência: 0"
+    assert find(window, "scoreText") is not None
     for i in range(3):
         assert find(window, "preset" + str(i)) is not None, i
 
@@ -44,12 +47,30 @@ async def test_pagina_carrega_e_os_fluxos_basicos_funcionam(make_app):
     assert card.mapToScene(card.boundingRect().bottomRight()).x() <= window.width()
 
     click(window, find(window, "option0"))
-    await until(lambda: app.page.busy is False)
     await pump(0.1)
-    assert app.page.text.startswith("Era uma vez um robô que ")
-    assert app.page.text != "Era uma vez um robô que"
+    assert app.page.revealed is True
+    assert app.page.text == "Era uma vez um robô que"
     assert app.page.rounds == 1
     assert label(find(window, "feedback")) != ""
+    assert find(window, "scoreText") is not None
+    next_word = find(window, "nextWordButton")
+    assert next_word is not None
+    assert next_word.height() >= 48
+    assert next_word.mapToScene(next_word.boundingRect().bottomRight()).y() <= window.height()
+
+    click(window, next_word)
+    await until(lambda: app.page.text != "Era uma vez um robô que")
+    await pump(0.1)
+    assert app.page.text.startswith("Era uma vez um robô que ")
+    assert app.page.revealed is False
+
+    click(window, find(window, "modeExplore"))
+    await pump(0.05)
+    assert app.page.mode == "explore"
+    assert find(window, "scoreText") is None
+    click(window, find(window, "modeGuess"))
+    await pump(0.05)
+    assert app.page.mode == "quiz"
     assert find(window, "scoreText") is not None
 
     for name in ("creativityCalma", "creativityNormal", "creativityCriativa"):
@@ -64,4 +85,5 @@ async def test_pagina_carrega_e_os_fluxos_basicos_funcionam(make_app):
     click(window, find(window, "resetButton"))
     await pump(0.05)
     assert app.page.text == ""
-    assert find(window, "scoreText") is None
+    assert app.page.scoreText == "Acertos: 0 · Erros: 0 · Sequência: 0"
+    assert find(window, "scoreText") is not None

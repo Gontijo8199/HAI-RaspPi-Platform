@@ -9,6 +9,10 @@ Item {
 
     property var controller
     readonly property bool keyboardOpen: Qt.inputMethod.visible
+    readonly property bool isQuiz: page.controller && page.controller.mode === "quiz"
+    readonly property bool showProbabilities: page.controller
+                                               && (page.controller.mode === "explore"
+                                                   || page.controller.revealed)
     readonly property var suggestions: [
         "Era uma vez um robô que",
         "O céu fica azul porque",
@@ -70,7 +74,7 @@ Item {
             HaiButton {
                 objectName: "keyboardHideButton"
                 visible: page.keyboardOpen
-                text: "⌨️"
+                text: "Fechar teclado"
                 kind: "secondary"
                 textSize: theme.small
                 onClicked: page.hideKeyboard()
@@ -187,7 +191,7 @@ Item {
 
             HaiButton {
                 objectName: "predictButton"
-                text: page.controller && page.controller.busy ? "Pensando…" : "✨ Prever próxima"
+                text: page.controller && page.controller.busy ? "Pensando…" : "Prever próxima"
                 enabled: page.controller && !page.controller.busy
                 onClicked: {
                     page.hideKeyboard()
@@ -206,15 +210,54 @@ Item {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            visible: !page.keyboardOpen
+
+            HaiButton {
+                objectName: "modeGuess"
+                text: "Adivinhar"
+                textSize: theme.small
+                kind: page.isQuiz ? "primary" : "secondary"
+                onClicked: {
+                    page.hideKeyboard()
+                    page.controller.setMode("quiz")
+                }
+            }
+            HaiButton {
+                objectName: "modeExplore"
+                text: "Explorar"
+                textSize: theme.small
+                kind: page.controller && page.controller.mode === "explore"
+                      ? "primary" : "secondary"
+                onClicked: {
+                    page.hideKeyboard()
+                    page.controller.setMode("explore")
+                }
+            }
+            Item { Layout.fillWidth: true }
+            Label {
+                objectName: "scoreText"
+                visible: page.isQuiz
+                text: page.controller ? page.controller.scoreText : ""
+                font.pixelSize: theme.small
+                font.bold: true
+                color: theme.text
+            }
+        }
+
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 2
+            visible: !page.keyboardOpen
 
             Label {
                 objectName: "instruction"
                 Layout.fillWidth: true
-                visible: !page.keyboardOpen
-                text: "Qual palavra você acha que vem agora? Toque em uma para continuar a frase!"
+                text: page.isQuiz
+                      ? "Toque na palavra que você acha que a IA vai escolher."
+                      : "Toque numa palavra para continuar a frase."
                 wrapMode: Text.Wrap
                 font.pixelSize: theme.small
                 font.bold: true
@@ -235,8 +278,8 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 110
+            Layout.preferredHeight: 76
+            visible: !page.keyboardOpen
             spacing: 10
 
             Repeater {
@@ -249,42 +292,54 @@ Item {
                     required property string probText
                     required property bool isTop
                     required property bool isChosen
+                    readonly property bool topVisible: page.showProbabilities && card.isTop
+                    readonly property bool wrongChosen: page.showProbabilities && card.isChosen
+                                                       && !card.isTop
                     objectName: "option" + index
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.minimumWidth: 80
-                    radius: 16
-                    color: card.isTop ? theme.infoBg : card.isChosen ? theme.errorBg : theme.card
-                    border.width: card.isTop || card.isChosen ? 4 : 2
-                    border.color: card.isTop ? theme.green : card.isChosen ? theme.red
+                    Layout.minimumWidth: 120
+                    radius: 14
+                    color: card.topVisible ? theme.infoBg
+                           : card.wrongChosen ? theme.errorBg : theme.card
+                    border.width: card.topVisible || card.wrongChosen ? 3 : 2
+                    border.color: card.topVisible ? theme.green
+                                  : card.wrongChosen ? theme.red
                                   : page.wordColor(card.index)
                     opacity: page.controller && page.controller.busy ? 0.6 : 1
 
                     ColumnLayout {
-                        anchors.centerIn: parent
-                        width: parent.width - 24
-                        spacing: 10
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        anchors.topMargin: 8
+                        anchors.bottomMargin: 6
+                        spacing: 3
 
                         Label {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                             text: card.token
-                            font.pixelSize: theme.title
+                            font.pixelSize: 20
                             font.bold: true
-                            color: theme.text
+                            color: card.topVisible ? theme.green
+                                   : card.wrongChosen ? theme.red : theme.text
                             elide: Text.ElideRight
                         }
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: 16
-                            radius: 8
+                            implicitHeight: 8
+                            radius: 4
                             color: theme.disabledBg
+                            opacity: page.showProbabilities ? 1 : 0
 
                             Rectangle {
                                 width: parent.width * Math.min(1, card.prob)
                                 height: parent.height
-                                radius: 8
-                                color: card.isTop ? theme.green : page.wordColor(card.index)
+                                radius: 4
+                                color: card.topVisible ? theme.green
+                                       : card.wrongChosen ? theme.red
+                                       : page.wordColor(card.index)
                             }
                         }
                         Label {
@@ -292,15 +347,18 @@ Item {
                             horizontalAlignment: Text.AlignHCenter
                             text: card.probText
                             font.pixelSize: theme.small
-                            font.bold: card.isTop
-                            color: card.isTop ? theme.green : theme.muted
+                            font.bold: card.topVisible
+                            color: card.topVisible ? theme.green
+                                   : card.wrongChosen ? theme.red : theme.muted
+                            opacity: page.showProbabilities ? 1 : 0
                         }
                     }
 
                     MouseArea {
                         anchors.fill: parent
                         enabled: page.controller && !page.controller.busy
-                        onClicked: page.controller.playWord(card.index)
+                                 && !(page.isQuiz && page.controller.revealed)
+                        onClicked: page.controller.chooseOption(card.index)
                     }
                 }
             }
@@ -318,15 +376,32 @@ Item {
             }
         }
 
-        Label {
-            objectName: "status"
+        RowLayout {
             Layout.fillWidth: true
-            visible: page.controller && (page.controller.error || page.controller.busy
-                                         || page.controller.options.count === 0)
-            text: page.controller ? page.controller.status : ""
-            wrapMode: Text.Wrap
-            font.pixelSize: theme.small
-            color: page.controller && page.controller.error ? theme.errorFg : theme.muted
+            spacing: 8
+            visible: !page.keyboardOpen
+
+            HaiButton {
+                objectName: "nextWordButton"
+                visible: page.isQuiz && page.controller.revealed
+                text: "Próxima palavra →"
+                kind: "success"
+                textSize: theme.small
+                onClicked: {
+                    page.hideKeyboard()
+                    page.controller.continueNext()
+                }
+            }
+            Label {
+                objectName: "status"
+                Layout.fillWidth: true
+                visible: page.controller && (page.controller.error || page.controller.busy
+                                             || page.controller.options.count === 0)
+                text: page.controller ? page.controller.status : ""
+                wrapMode: Text.Wrap
+                font.pixelSize: theme.small
+                color: page.controller && page.controller.error ? theme.errorFg : theme.muted
+            }
         }
 
         RowLayout {
@@ -362,14 +437,6 @@ Item {
                 onClicked: page.controller.setTemperature(1.6)
             }
             Item { Layout.fillWidth: true }
-            Label {
-                objectName: "scoreText"
-                visible: page.controller && page.controller.rounds > 0
-                text: page.controller ? page.controller.scoreText : ""
-                font.pixelSize: theme.small
-                font.bold: true
-                color: theme.text
-            }
         }
     }
 }

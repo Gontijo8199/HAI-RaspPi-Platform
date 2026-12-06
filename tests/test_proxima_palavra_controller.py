@@ -52,7 +52,8 @@ async def test_estado_inicial_e_presets():
     assert controller.mode == "quiz"
     assert controller.temperature == 1.0
     assert controller.presets == PRESET_PROMPTS
-    assert controller.scoreText == "Acertos: 0 / 0"
+    assert controller.scoreText == "Acertos: 0 · Erros: 0 · Sequência: 0"
+    assert controller.wins == 0 and controller.errors == 0 and controller.streak == 0
     assert controller.rounds == 0
     assert controller.options.rowCount() == 0
     assert not controller.busy and not controller.error and not controller.revealed
@@ -71,21 +72,22 @@ async def test_quiz_acerto_revela_placar_e_continua_com_a_palavra_da_ia():
     assert [row["token"] for row in controller.options.rows].count("sempre") == 1
     assert not controller.revealed
     assert all(row["isTop"] is False for row in controller.options.rows)
-    assert "mais provável" in controller.status
+    assert "você acha" in controller.status
     assert len(llm.prob_requests) == 1
     assert llm.prob_requests[0][2] == 5
 
     top = index_of(controller, "sempre")
     controller.chooseOption(top)
     assert controller.revealed is True
+    assert controller.text == "Um bom amigo"
     assert controller.feedbackKind == "success"
     assert "acertou" in controller.feedback.lower()
-    assert controller.scoreText == "Acertos: 1 / 1"
+    assert controller.scoreText == "Acertos: 1 · Erros: 0 · Sequência: 1"
     assert controller.options.rows[top]["isTop"] is True
     assert controller.options.rows[top]["isChosen"] is True
 
     controller.chooseOption(index_of(controller, "nunca"))
-    assert controller.scoreText == "Acertos: 1 / 1"
+    assert controller.scoreText == "Acertos: 1 · Erros: 0 · Sequência: 1"
 
     controller.continueNext()
     await settled(controller, tasks)
@@ -106,7 +108,7 @@ async def test_quiz_erro_mostra_a_escolha_da_ia_e_nao_pontua():
     assert controller.feedbackKind == "error"
     assert "escolheu" in controller.feedback.lower()
     assert "sempre" in controller.feedback
-    assert controller.scoreText == "Acertos: 0 / 1"
+    assert controller.scoreText == "Acertos: 0 · Erros: 1 · Sequência: 0"
     chosen = controller.options.rows[index_of(controller, "nunca")]
     assert chosen["isChosen"] is True and chosen["isTop"] is False
     await controller.close()
@@ -166,28 +168,46 @@ async def test_temperatura_e_limitada_aos_extremos():
     await controller.close()
 
 
-async def test_playword_adiciona_a_escolha_e_ja_preve_a_proxima():
+async def test_quiz_nunca_avanca_com_o_palpite_do_aluno():
     controller, tasks, _services, llm = make()
     controller.setText("Um bom amigo")
     controller.predict()
     await settled(controller, tasks)
 
     controller.playWord(index_of(controller, "nunca"))
-    assert controller.busy
-    assert controller.feedback.startswith("Escolha criativa")
-    assert controller.feedbackKind == "info"
-    assert controller.scoreText == "Acertos: 0 / 1"
-    await settled(controller, tasks)
-    assert controller.text == "Um bom amigo nunca"
-    assert controller.feedback.startswith("Escolha criativa")
-    assert len(llm.prob_requests) == 2
+    assert controller.busy is False
+    assert controller.revealed is True
+    assert controller.text == "Um bom amigo"
+    assert controller.feedbackKind == "error"
+    assert controller.scoreText == "Acertos: 0 · Erros: 1 · Sequência: 0"
+    assert len(llm.prob_requests) == 1
 
-    controller.playWord(index_of(controller, "sempre"))
+    controller.continueNext()
     await settled(controller, tasks)
-    assert controller.text == "Um bom amigo nunca sempre"
-    assert controller.feedback == "Acertou a favorita da IA!"
-    assert controller.feedbackKind == "success"
-    assert controller.scoreText == "Acertos: 1 / 2"
+    assert controller.text == "Um bom amigo sempre"
+    assert len(llm.prob_requests) == 2
+    await controller.close()
+
+
+async def test_quiz_sequencia_sobe_acertos_e_zera_no_erro():
+    controller, tasks, _services, _llm = make()
+    controller.setText("Um bom amigo")
+    controller.predict()
+    await settled(controller, tasks)
+
+    controller.chooseOption(index_of(controller, "sempre"))
+    assert (controller.wins, controller.errors, controller.streak) == (1, 0, 1)
+
+    controller.continueNext()
+    await settled(controller, tasks)
+    controller.chooseOption(index_of(controller, "sempre"))
+    assert (controller.wins, controller.errors, controller.streak) == (2, 0, 2)
+
+    controller.continueNext()
+    await settled(controller, tasks)
+    controller.chooseOption(index_of(controller, "nunca"))
+    assert (controller.wins, controller.errors, controller.streak) == (2, 1, 0)
+    assert controller.scoreText == "Acertos: 2 · Erros: 1 · Sequência: 0"
     await controller.close()
 
 
