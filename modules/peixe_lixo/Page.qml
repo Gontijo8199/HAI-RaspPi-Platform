@@ -67,21 +67,13 @@ Item {
                 border.width: 1
                 border.color: theme.border
 
-                Row {
+                Label {
                     id: fishPill
                     anchors.centerIn: parent
-                    spacing: 6
-
-                    Label {
-                        text: "🐟"
-                        font.pixelSize: theme.body
-                    }
-                    Label {
-                        text: page.controller ? page.controller.fishCount : 0
-                        font.pixelSize: theme.body
-                        font.bold: true
-                        color: theme.text
-                    }
+                    text: "Peixes: " + (page.controller ? page.controller.fishCount : 0)
+                    font.pixelSize: theme.body
+                    font.bold: true
+                    color: theme.text
                 }
             }
 
@@ -93,28 +85,20 @@ Item {
                 border.width: 1
                 border.color: theme.border
 
-                Row {
+                Label {
                     id: trashPill
                     anchors.centerIn: parent
-                    spacing: 6
-
-                    Label {
-                        text: "🗑️"
-                        font.pixelSize: theme.body
-                    }
-                    Label {
-                        text: page.controller ? page.controller.trashCount : 0
-                        font.pixelSize: theme.body
-                        font.bold: true
-                        color: theme.text
-                    }
+                    text: "Lixos: " + (page.controller ? page.controller.trashCount : 0)
+                    font.pixelSize: theme.body
+                    font.bold: true
+                    color: theme.text
                 }
             }
 
             HaiButton {
                 objectName: "trainButton"
                 height: 44
-                text: "🤖 Treinar IA"
+                text: "Treinar IA"
                 kind: "primary"
                 textSize: theme.small
                 enabled: page.controller && page.controller.canTrain && page.controller.phase === "label"
@@ -187,7 +171,7 @@ Item {
                                 anchors.centerIn: parent
                                 width: parent.width - 48
                                 visible: page.controller && !page.controller.hasItem
-                                text: "Você rotulou todas as figuras!\nToque em 🤖 Treinar IA."
+                                text: "Você rotulou todas as figuras!\nToque em Treinar IA."
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.Wrap
                                 font.pixelSize: theme.body
@@ -238,7 +222,7 @@ Item {
                                 objectName: "fishButton"
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 78
-                                text: "🐟 É Peixe"
+                                text: "É Peixe"
                                 textSize: theme.title
                                 kind: "success"
                                 enabled: page.controller && page.controller.hasItem
@@ -249,7 +233,7 @@ Item {
                                 objectName: "trashButton"
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 78
-                                text: "🗑️ É Lixo"
+                                text: "É Lixo"
                                 textSize: theme.title
                                 kind: "danger"
                                 enabled: page.controller && page.controller.hasItem
@@ -303,8 +287,10 @@ Item {
                             spacing: 12
 
                             Label {
-                                text: "🤖"
-                                font.pixelSize: 30
+                                text: "IA"
+                                font.pixelSize: 20
+                                font.bold: true
+                                color: "#FFFFFF"
                             }
 
                             Label {

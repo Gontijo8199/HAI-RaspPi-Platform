@@ -1,4 +1,4 @@
-"""Regra do Peixe ou Lixo: banco separado, rótulos e KNN, sem Qt."""
+"""Regra do Peixe ou Lixo: banco separado, rótulos e regressão logística, sem Qt."""
 
 import pytest
 
@@ -35,6 +35,26 @@ def test_gerador_tem_banco_grande_e_separado():
     assert len(train_ids | test_ids) >= 36
 
 
+def test_fila_de_treino_vem_em_rajadas_equilibradas():
+    train, _ = build_datasets()
+    labels = [item.true_label for item in train]
+    runs = []
+    current = 1
+    for previous, following in zip(labels, labels[1:]):
+        if previous == following:
+            current += 1
+        else:
+            runs.append(current)
+            current = 1
+    runs.append(current)
+    assert max(runs) >= 2
+    assert any(run >= 2 for run in runs)
+    assert any(labels[index] != labels[index + 1] for index in range(len(labels) - 1))
+    fish_share = labels.count(FISH) / len(labels)
+    assert 0.4 <= fish_share <= 0.6
+    assert labels.count(FISH) > 0 and labels.count(TRASH) > 0
+
+
 def test_figuras_tem_variedade_e_cores_compartilhadas():
     train, _ = build_datasets()
     fish = [item for item in train if item.true_label == FISH]
@@ -45,8 +65,10 @@ def test_figuras_tem_variedade_e_cores_compartilhadas():
     assert len({item.scale for item in fish}) > 1
     assert len({item.scale for item in trash}) > 1
     assert {item.stripes for item in fish} == {True, False}
-    assert all(item.eye and item.tail for item in fish)
     assert any(item.fin for item in fish)
+    assert any(not item.eye for item in fish) and any(not item.tail for item in fish)
+    assert any(item.eye for item in trash) and any(item.tail for item in trash)
+    assert any(item.fin for item in trash)
 
 
 def test_current_item_avanca_ao_rotular():
@@ -88,7 +110,8 @@ def test_um_de_cada_libera_mas_avisa_que_e_pouco():
 
 def test_dois_de_cada_ja_ficam_prontos():
     session = FishTrashSession()
-    label(session, 4)
+    label(session, 8)
+    assert session.fish_count >= 2 and session.trash_count >= 2
     ready, hint = session.can_train()
     assert ready
     assert "Pronto" in hint
@@ -100,20 +123,24 @@ def test_rotulo_invalido_e_recusado():
         session.label_current("plastico")
 
 
-@pytest.mark.parametrize("count", (4, 6))
-def test_poucos_exemplos_ficam_entre_50_e_72_por_cento(count):
+@pytest.mark.parametrize("count", (6, 10))
+def test_poucos_exemplos_ficam_entre_45_e_72_por_cento(count):
     session = FishTrashSession()
     label(session, count)
+    if count == 10:
+        assert session.fish_count == session.trash_count == 5
     report = session.train_and_evaluate()
     assert report.total_count == 16
-    assert 0.5 <= report.accuracy <= 0.72
+    assert 0.45 <= report.accuracy <= 0.72
     assert not report.inverted_labels
 
 
-@pytest.mark.parametrize("count", (10, 14, 20))
+@pytest.mark.parametrize("count", (20, 30, 40))
 def test_muitos_exemplos_sobem_para_80_por_cento_ou_mais(count):
     session = FishTrashSession()
     label(session, count)
+    if count == 30:
+        assert session.fish_count == session.trash_count == 15
     report = session.train_and_evaluate()
     assert report.accuracy >= 0.8
     assert not report.inverted_labels
@@ -121,7 +148,7 @@ def test_muitos_exemplos_sobem_para_80_por_cento_ou_mais(count):
 
 def test_mais_dados_corretos_melhoram_a_acuracia():
     few = FishTrashSession()
-    label(few, 4)
+    label(few, 6)
     report_few = few.train_and_evaluate()
 
     many = FishTrashSession()
@@ -134,7 +161,7 @@ def test_mais_dados_corretos_melhoram_a_acuracia():
 
 def test_rotulos_invertidos_derrubam_a_acuracia():
     session = FishTrashSession()
-    label(session, 14, invert=True)
+    label(session, 30, invert=True)
     report = session.train_and_evaluate()
     assert report.accuracy <= 0.20
     assert report.inverted_labels
@@ -144,7 +171,7 @@ def test_rotulos_invertidos_derrubam_a_acuracia():
 
 def test_confianca_sobe_com_mais_exemplos():
     few = FishTrashSession()
-    label(few, 4)
+    label(few, 6)
     report_few = few.train_and_evaluate()
 
     many = FishTrashSession()

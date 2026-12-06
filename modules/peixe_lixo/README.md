@@ -11,26 +11,26 @@ Ativo por padrão no menu. Não usa rede, credenciais, câmera nem microfone.
 ## Como funciona
 
 1. **Rotular**: uma figura grande aparece no centro da máquina subaquática. O
-   aluno toca em **🐟 É Peixe** ou **🗑️ É Lixo**. O cabeçalho mostra quantos
+   aluno toca em **É Peixe** ou **É Lixo**. O cabeçalho mostra quantos
    exemplos de cada classe já existem e a fila discreta mostra os próximos.
 2. **Treinar IA**: liberado com pelo menos 1 peixe e 1 lixo, mas o aviso pede 2
-   de cada. O `logic.py` treina um KNN em numpy com os rótulos do aluno,
-   padroniza dez características visuais e avalia em um conjunto de 16 figuras
-   que nunca apareceu no treino.
+   de cada. O `logic.py` treina uma regressão logística em numpy com os rótulos
+   do aluno (SGD, mini-lotes de 2 e 3 épocas), padroniza dez características
+   visuais e avalia em um conjunto de 16 figuras que nunca apareceu no treino.
 3. **Resultados**: placar, mensagem pedagógica e grade com a previsão, a
    confiança e o selo de acerto de cada figura nova.
    - Rótulos invertidos com muitos exemplos: a tela explica que a IA aprendeu
      ao contrário.
-   - 2–3 peixes e 2–3 lixos: a acurácia fica moderada/baixa (por volta de
-     50%–72%), porque o modelo ainda não viu variedade suficiente.
-   - 10–20 exemplos variados: a acurácia sobe para 80% ou mais.
+   - 5 peixes e 5 lixos: a acurácia fica baixa/moderada (por volta de 45%–72%),
+     porque o modelo ainda não viu variedade suficiente.
+   - 20–30 exemplos variados: a acurácia sobe para 80% ou mais.
 4. **Ensinar mais**: volta a rotular mantendo todos os exemplos anteriores;
    **Recomeçar** apaga tudo após confirmação.
 
 ## Banco de figuras
 
-- **Treino**: 60 figuras (30 peixes e 30 lixos), sorteadas de forma
-  determinística a cada partida.
+- **Treino**: 60 figuras (30 peixes e 30 lixos) em rajadas aleatórias de 1 a 4
+  itens da mesma classe, sorteadas de forma determinística a cada partida.
 - **Teste**: 16 figuras (8 peixes e 8 lixos), com IDs diferentes dos itens de
   treino. A avaliação nunca usa os mesmos exemplos que o aluno rotulou.
 - **Peixes**: três formatos (redondo, normal e alongado), dez cores, listras
@@ -40,15 +40,18 @@ Ativo por padrão no menu. Não usa rede, credenciais, câmera nem microfone.
   propósito, então cor sozinha não resolve a tarefa.
 - **Dez características**: forma oval, nadadeira, cauda, olho, cor quente,
   proporção, listras, contorno suave, tamanho e brilho.
-- **Poucos dados**: uma perturbação determinística pequena, proporcional à
-  falta de exemplos, representa a insegurança da IA. Com mais exemplos
-  variados, ela diminui e a acurácia sobe de forma clara.
+- **Sobreposição proposital**: peixes também variam formato, brilho e detalhes,
+  e alguns lixos têm cauda, olho ou nadadeira aparente. Só com muitos exemplos
+  a fronteira entre as classes fica clara.
+- **Passos de gradiente**: com mini-lotes de 2 e 3 épocas, o número de passos
+  cresce com o dataset rotulado. Com poucos exemplos o modelo aprende devagar;
+  com muitos, a acurácia sobe de forma real.
 
 ## Estrutura
 
 | Arquivo | Papel | Depende do Qt |
 |---|---|---|
-| `logic.py` | dataclasses, gerador determinístico `build_datasets` e `FishTrashSession` com o KNN em numpy | não |
+| `logic.py` | dataclasses, gerador determinístico `build_datasets` e `FishTrashSession` com a regressão logística em numpy | não |
 | `controller.py` (`FishTrashController`) | estado da tela (`phase`, contadores, `currentItem`, fila, `results`) e slots (`labelFish`, `labelTrash`, `train`, `classifyMore`, `reset`, `back`) | sim (`QObject`) |
 | `Page.qml` | máquina subaquática, botões integrados, fila, resultados e `ConfirmDialog` | sim (QML) |
 | `OceanCanvas.qml` | desenho dos peixes e dos sete tipos de lixo no Canvas a partir dos descritores | sim (QML) |
