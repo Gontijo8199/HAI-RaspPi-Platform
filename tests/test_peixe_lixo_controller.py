@@ -30,6 +30,9 @@ def test_fluxo_completo():
     assert c.counterText == "Rotulados: 0 (0 peixes · 0 lixos)"
     assert not c.canTrain and "pelo menos" in c.trainHint
     assert c.currentItem["kind"].startswith("fish")
+    assert c.currentItem["fin"] is True
+    assert c.currentItem["stripes"] in (True, False)
+    assert len(c.queue) == 4
 
     c.train()
     assert c.error and "pelo menos" in c.status and c.phase == "label"
@@ -42,15 +45,18 @@ def test_fluxo_completo():
 
     c.train()
     assert c.phase == "results"
-    assert c.results.rowCount() == 12
+    assert c.results.rowCount() == 16
     assert c.accuracyText.startswith("Acertou ")
-    assert " de 12 " in c.accuracyText and c.accuracyText.endswith("%)")
+    assert " de 16 " in c.accuracyText and c.accuracyText.endswith("%)")
     assert c.insightText
+    assert c.correctCount + c.wrongCount == c.totalCount == 16
+    assert c.correctCount >= 10
     rows = c.results.rows
     assert all(row["predicted"] in ("Peixe", "Lixo") for row in rows)
     assert all(row["badge"] in ("✓ Acertou", "✕ Errou") for row in rows)
     assert all(row["confidenceText"].endswith("%") for row in rows)
-    assert sum(row["correct"] for row in rows) >= 10
+    assert all(isinstance(row["fin"], bool) for row in rows)
+    assert sum(row["correct"] for row in rows) == c.correctCount
 
     count_before = c.labeledCount
     c.classifyMore()
@@ -58,12 +64,13 @@ def test_fluxo_completo():
     assert c.labeledCount == count_before
     assert c.results.rowCount() == 0
     assert c.accuracyText == "" and c.insightText == ""
+    assert c.correctCount == 0 and c.wrongCount == 0 and c.totalCount == 0
     assert c.hasItem
 
     label_current(c)
     assert c.labeledCount == count_before + 1
     c.train()
-    assert c.phase == "results" and c.results.rowCount() == 12
+    assert c.phase == "results" and c.results.rowCount() == 16
 
     c.reset()
     assert c.phase == "label"
@@ -79,6 +86,23 @@ def test_uma_classe_so_nao_libera_o_treino():
     assert c.counterText == "Rotulados: 1 (1 peixe · 0 lixos)"
     c.train()
     assert c.error and c.phase == "label" and "pelo menos" in c.status
+
+
+def test_um_de_cada_libera_mas_mostra_aviso():
+    c = make()
+    c.labelFish()
+    label_current(c)
+    assert c.labeledCount == 2
+    assert c.canTrain
+    assert "Poucos" in c.trainHint
+
+
+def test_quatro_rotulos_ficam_entre_50_e_72_por_cento():
+    c = make()
+    label(c, 4)
+    c.train()
+    assert c.phase == "results"
+    assert 0.5 <= c.correctCount / c.totalCount <= 0.72
 
 
 def test_duplo_toque_imediato_conta_um_rotulo():

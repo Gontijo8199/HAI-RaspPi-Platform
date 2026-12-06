@@ -14,7 +14,7 @@ Canvas {
         ctx.clearRect(0, 0, width, height)
         if (!item || !item.kind)
             return
-        var unit = Math.min(width, height) / 240
+        var unit = Math.min(width, height) / 215
         ctx.save()
         ctx.translate(width / 2, height / 2)
         ctx.scale(unit * (item.scale || 1), unit * (item.scale || 1))
@@ -23,6 +23,10 @@ Canvas {
         else
             drawTrash(ctx, item)
         ctx.restore()
+    }
+
+    function enabledFlag(value, fallback) {
+        return value === undefined ? fallback : !!value
     }
 
     function ellipsePath(ctx, cx, cy, rx, ry) {
@@ -56,56 +60,68 @@ Canvas {
         ctx.fill()
     }
 
-    function drawFish(ctx, item) {
-        var long = item.kind === "fish_long"
-        var round = item.kind === "fish_round"
-        var rx = long ? 72 : (round ? 58 : 64)
-        var ry = long ? 30 : (round ? 42 : 36)
+    function drawFish(ctx, src) {
+        var long = src.kind === "fish_long"
+        var round = src.kind === "fish_round"
+        var rx = long ? 74 : (round ? 58 : 66)
+        var ry = long ? 30 : (round ? 44 : 38)
+        var fin = enabledFlag(src.fin, true)
+        var tail = enabledFlag(src.tail, true)
+        var eye = enabledFlag(src.eye, true)
+        var striped = !!src.stripes
 
-        ctx.fillStyle = item.accent
-        ctx.beginPath()
-        ctx.moveTo(-rx + 10, 0)
-        ctx.quadraticCurveTo(-rx - 30, -42, -rx - 38, -32)
-        ctx.quadraticCurveTo(-rx - 52, 0, -rx - 38, 32)
-        ctx.quadraticCurveTo(-rx - 30, 42, -rx + 10, 0)
-        ctx.closePath()
-        ctx.fill()
-
-        ctx.beginPath()
-        ctx.moveTo(-rx * 0.35, -ry * 0.75)
-        ctx.quadraticCurveTo(-rx * 0.1, -ry * 2.0, rx * 0.3, -ry * 0.85)
-        ctx.closePath()
-        ctx.fill()
-
-        ctx.beginPath()
-        ctx.moveTo(-rx * 0.15, ry * 0.8)
-        ctx.quadraticCurveTo(0, ry * 1.7, rx * 0.35, ry * 0.75)
-        ctx.closePath()
-        ctx.fill()
-
-        fillEllipse(ctx, 0, 0, rx, ry, item.color)
-
-        ctx.save()
-        ellipsePath(ctx, 0, 0, rx, ry)
-        ctx.clip()
-        ctx.fillStyle = item.accent
-        ctx.globalAlpha = 0.5
-        for (let i = -2; i <= 2; i++) {
-            let x = i * rx * 0.32
+        if (tail) {
+            ctx.fillStyle = src.accent
             ctx.beginPath()
-            ctx.moveTo(x - 7, -ry)
-            ctx.lineTo(x + 5, ry)
-            ctx.lineTo(x + 17, ry)
-            ctx.lineTo(x + 5, -ry)
+            ctx.moveTo(-rx + 8, 0)
+            ctx.quadraticCurveTo(-rx - 30, -44, -rx - 40, -34)
+            ctx.quadraticCurveTo(-rx - 54, 0, -rx - 40, 34)
+            ctx.quadraticCurveTo(-rx - 30, 44, -rx + 8, 0)
             ctx.closePath()
             ctx.fill()
         }
-        ctx.globalAlpha = 1
-        ctx.restore()
 
-        var eye = Math.max(7, ry * 0.2)
-        fillEllipse(ctx, rx * 0.52, -ry * 0.22, eye, eye, "#ffffff")
-        fillEllipse(ctx, rx * 0.56, -ry * 0.22, eye * 0.45, eye * 0.45, "#16222f")
+        if (fin) {
+            ctx.fillStyle = src.accent
+            ctx.beginPath()
+            ctx.moveTo(-rx * 0.35, -ry * 0.72)
+            ctx.quadraticCurveTo(-rx * 0.05, -ry * 2.1, rx * 0.34, -ry * 0.8)
+            ctx.closePath()
+            ctx.fill()
+            ctx.beginPath()
+            ctx.moveTo(-rx * 0.2, ry * 0.76)
+            ctx.quadraticCurveTo(0, ry * 1.75, rx * 0.32, ry * 0.7)
+            ctx.closePath()
+            ctx.fill()
+        }
+
+        fillEllipse(ctx, 0, 0, rx, ry, src.color)
+
+        if (striped) {
+            ctx.save()
+            ellipsePath(ctx, 0, 0, rx, ry)
+            ctx.clip()
+            ctx.fillStyle = src.accent
+            ctx.globalAlpha = 0.55
+            for (let i = -2; i <= 2; i++) {
+                let x = i * rx * 0.32
+                ctx.beginPath()
+                ctx.moveTo(x - 7, -ry)
+                ctx.lineTo(x + 6, ry)
+                ctx.lineTo(x + 18, ry)
+                ctx.lineTo(x + 5, -ry)
+                ctx.closePath()
+                ctx.fill()
+            }
+            ctx.globalAlpha = 1
+            ctx.restore()
+        }
+
+        if (eye) {
+            var eyeSize = Math.max(7, ry * 0.2)
+            fillEllipse(ctx, rx * 0.52, -ry * 0.22, eyeSize, eyeSize, "#ffffff")
+            fillEllipse(ctx, rx * 0.56, -ry * 0.22, eyeSize * 0.45, eyeSize * 0.45, "#16222f")
+        }
 
         ctx.strokeStyle = "#16222f"
         ctx.lineWidth = 3
@@ -121,6 +137,12 @@ Canvas {
             drawCan(ctx, item)
         else if (item.kind === "bag")
             drawBag(ctx, item)
+        else if (item.kind === "chinelo")
+            drawFlipFlop(ctx, item)
+        else if (item.kind === "box")
+            drawBox(ctx, item)
+        else if (item.kind === "straw")
+            drawStraw(ctx, item)
         else if (item.kind === "tire")
             drawTire(ctx, item)
         else if (item.kind === "cup")
@@ -148,6 +170,12 @@ Canvas {
         fillEllipse(ctx, 0, 66, 32, 12, item.accent)
         ctx.fillStyle = item.accent
         ctx.fillRect(-32, -8, 64, 24)
+        if (item.stripes) {
+            ctx.globalAlpha = 0.55
+            ctx.fillRect(-32, -48, 64, 12)
+            ctx.fillRect(-32, 38, 64, 12)
+            ctx.globalAlpha = 1
+        }
         ctx.fillStyle = "#ffffff"
         ctx.globalAlpha = 0.3
         ctx.fillRect(-22, -54, 9, 112)
@@ -174,7 +202,7 @@ Canvas {
         ctx.beginPath()
         ctx.arc(22, -52, 17, Math.PI, 0)
         ctx.stroke()
-        ctx.globalAlpha = 0.35
+        ctx.globalAlpha = 0.4
         ctx.strokeStyle = "#ffffff"
         ctx.lineWidth = 4
         ctx.beginPath()
@@ -182,6 +210,80 @@ Canvas {
         ctx.quadraticCurveTo(0, 38, 20, 18)
         ctx.stroke()
         ctx.globalAlpha = 1
+    }
+
+    function drawFlipFlop(ctx, item) {
+        ctx.save()
+        ctx.rotate(-0.18)
+        fillEllipse(ctx, 0, 6, 38, 76, item.color)
+        ctx.strokeStyle = item.accent
+        ctx.lineWidth = 11
+        ctx.lineCap = "round"
+        ctx.beginPath()
+        ctx.moveTo(-20, -34)
+        ctx.quadraticCurveTo(0, -2, 20, -34)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.moveTo(0, -2)
+        ctx.lineTo(0, 26)
+        ctx.stroke()
+        ctx.globalAlpha = 0.35
+        ctx.strokeStyle = "#ffffff"
+        ctx.lineWidth = 4
+        ctx.beginPath()
+        ctx.moveTo(-22, 46)
+        ctx.quadraticCurveTo(0, 58, 22, 46)
+        ctx.stroke()
+        ctx.globalAlpha = 1
+        ctx.restore()
+    }
+
+    function drawBox(ctx, item) {
+        ctx.fillStyle = item.color
+        ctx.fillRect(-54, -46, 108, 96)
+        ctx.fillStyle = item.accent
+        ctx.fillRect(-54, -46, 108, 18)
+        ctx.fillRect(-8, -46, 16, 96)
+        ctx.globalAlpha = 0.35
+        ctx.fillStyle = "#ffffff"
+        ctx.fillRect(-46, -20, 12, 62)
+        ctx.globalAlpha = 1
+        ctx.strokeStyle = item.accent
+        ctx.lineWidth = 4
+        ctx.beginPath()
+        ctx.moveTo(-54, 50)
+        ctx.lineTo(54, 50)
+        ctx.stroke()
+    }
+
+    function drawStraw(ctx, item) {
+        ctx.strokeStyle = item.color
+        ctx.lineWidth = 20
+        ctx.lineCap = "round"
+        ctx.beginPath()
+        ctx.moveTo(-44, 82)
+        ctx.lineTo(-44, -18)
+        ctx.quadraticCurveTo(-44, -62, 0, -62)
+        ctx.lineTo(36, -62)
+        ctx.stroke()
+        if (item.stripes) {
+            ctx.strokeStyle = item.accent
+            ctx.lineWidth = 20
+            ctx.setLineDash([9, 17])
+            ctx.beginPath()
+            ctx.moveTo(-44, 82)
+            ctx.lineTo(-44, -18)
+            ctx.quadraticCurveTo(-44, -62, 0, -62)
+            ctx.lineTo(36, -62)
+            ctx.stroke()
+            ctx.setLineDash([])
+        }
+        ctx.strokeStyle = item.accent
+        ctx.lineWidth = 6
+        ctx.beginPath()
+        ctx.moveTo(28, -72)
+        ctx.lineTo(28, -52)
+        ctx.stroke()
     }
 
     function drawTire(ctx, item) {
@@ -197,6 +299,7 @@ Canvas {
             ctx.fillRect(-6, -76, 12, 9)
             ctx.restore()
         }
+        fillEllipse(ctx, 0, 0, 34, 34, "#0f172a")
     }
 
     function drawCup(ctx, item) {

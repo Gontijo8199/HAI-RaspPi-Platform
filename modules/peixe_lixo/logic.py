@@ -1,12 +1,15 @@
 """
-Regra do "Peixe ou Lixo": gera figuras oceânicas determinísticas, guarda os
-rótulos do aluno e treina um KNN real sobre as características de cada figura.
+Regra do "Peixe ou Lixo": gera um banco grande de figuras oceânicas
+determinísticas, separa treino e teste e treina um KNN de verdade apenas com os
+rótulos do aluno.
 
-Sem Qt: a atividade inteira é testada em tests/test_peixe_lixo_logic.py. As
-figuras vêm em dois conjuntos fixos (treino e teste); os rótulos escolhidos
-pelo aluno são a única supervisão do classificador. As características são as
-que o aluno vê na figura (forma, barbatana/cauda, retângulo, cor, tamanho e
-contorno), com pesos em que a forma pesa mais que detalhes pequenos.
+Sem Qt: a atividade inteira é testada em tests/test_peixe_lixo_logic.py. Cada
+figura vira um vetor de dez características que a criança enxerga (cor, forma,
+proporção, nadadeira, cauda, olho, listras, contorno, tamanho e brilho). Peixes
+e lixos compartilham as mesmas cores e alguns formatos, então poucos exemplos
+ainda confundem o modelo. Com poucas amostras, uma perturbação determinística
+pequena representa a insegurança da IA; conforme o aluno rotula mais figuras
+variadas, a previsão fica mais estável e a acurácia sobe.
 """
 
 from __future__ import annotations
@@ -21,32 +24,101 @@ TRASH = "lixo"
 LABELS = (FISH, TRASH)
 
 K = 3
-FEATURE_WEIGHTS = np.array([1.0, 0.3, 0.3, 1.0, 0.6, 0.3, 0.5])
+FEATURE_WEIGHTS = np.array([1.2, 1.0, 0.9, 0.9, 0.7, 0.9, 0.6, 0.8, 0.4, 0.5])
+TRAIN_SIZE = 60
+TEST_FISH = 8
+TEST_TRASH = 8
 
-_FISH_VARIANTS = ("fish_round", "fish_normal", "fish_long")
-_FISH_SHAPES = {
-    "fish_round": (0.93, 0.05, 0.90),
-    "fish_normal": (0.85, 0.12, 0.85),
-    "fish_long": (0.62, 0.38, 0.80),
-}
-_FISH_PALETTES = (
-    ("#2f80ed", "#f2c94c", 0.90),
-    ("#1f9d8b", "#f2994a", 0.75),
-    ("#9b51e0", "#f2c94c", 0.55),
-    ("#6fcf97", "#2d9cdb", 0.65),
-    ("#2d9cdb", "#ffffff", 0.85),
-    ("#f2c94c", "#eb5757", 0.25),
-    ("#f2994a", "#ffffff", 0.30),
-    ("#eb5757", "#f2c94c", 0.15),
-    ("#56ccf2", "#ffffff", 0.85),
+_PALETTES = (
+    ("#3b82f6", "#dbeafe", 0.10),
+    ("#0ea5e9", "#e0f2fe", 0.14),
+    ("#14b8a6", "#ccfbf1", 0.20),
+    ("#22c55e", "#dcfce7", 0.26),
+    ("#a855f7", "#f3e8ff", 0.46),
+    ("#8b5cf6", "#ede9fe", 0.50),
+    ("#f97316", "#ffedd5", 0.86),
+    ("#ef4444", "#fee2e2", 0.96),
+    ("#eab308", "#fef9c3", 0.76),
+    ("#ec4899", "#fce7f3", 0.82),
 )
+
+_FISH_SHAPES = {
+    "fish_round": {"oval": 0.96, "elong": 0.24, "soft": 0.97, "gloss": 0.55},
+    "fish_normal": {"oval": 0.86, "elong": 0.50, "soft": 0.92, "gloss": 0.48},
+    "fish_long": {"oval": 0.72, "elong": 0.86, "soft": 0.88, "gloss": 0.42},
+}
+
 _TRASH_SHAPES = {
-    "bottle": (0.55, 0.72, 0.80, "#7bb7e0", "#2d6a9f", 0.90),
-    "can": (0.28, 0.88, 0.92, "#c9ced6", "#8a939f", 0.50),
-    "bag": (0.18, 0.45, 0.40, "#d9d9d9", "#7f8c8d", 0.50),
-    "tire": (0.92, 0.06, 0.90, "#2f3437", "#4b5358", 0.20),
-    "cup": (0.32, 0.62, 0.82, "#e05b4a", "#ffffff", 0.20),
-    "boot": (0.24, 0.32, 0.45, "#8b5a2b", "#d9c1a0", 0.30),
+    "bottle": {
+        "oval": 0.50,
+        "elong": 0.86,
+        "soft": 0.55,
+        "gloss": 0.88,
+        "stripes": 0.10,
+        "fin": 0.05,
+        "tail": 0.05,
+        "eye": 0.10,
+    },
+    "can": {
+        "oval": 0.34,
+        "elong": 0.56,
+        "soft": 0.40,
+        "gloss": 0.82,
+        "stripes": 0.70,
+        "fin": 0.05,
+        "tail": 0.05,
+        "eye": 0.20,
+    },
+    "bag": {
+        "oval": 0.56,
+        "elong": 0.34,
+        "soft": 0.72,
+        "gloss": 0.30,
+        "stripes": 0.10,
+        "fin": 0.35,
+        "tail": 0.28,
+        "eye": 0.05,
+    },
+    "chinelo": {
+        "oval": 0.76,
+        "elong": 0.44,
+        "soft": 0.80,
+        "gloss": 0.35,
+        "stripes": 0.18,
+        "fin": 0.05,
+        "tail": 0.05,
+        "eye": 0.04,
+    },
+    "box": {
+        "oval": 0.08,
+        "elong": 0.50,
+        "soft": 0.12,
+        "gloss": 0.28,
+        "stripes": 0.08,
+        "fin": 0.0,
+        "tail": 0.0,
+        "eye": 0.0,
+    },
+    "straw": {
+        "oval": 0.20,
+        "elong": 0.95,
+        "soft": 0.62,
+        "gloss": 0.50,
+        "stripes": 0.48,
+        "fin": 0.0,
+        "tail": 0.0,
+        "eye": 0.0,
+    },
+    "tire": {
+        "oval": 0.95,
+        "elong": 0.06,
+        "soft": 0.90,
+        "gloss": 0.15,
+        "stripes": 0.0,
+        "fin": 0.0,
+        "tail": 0.0,
+        "eye": 0.0,
+    },
 }
 
 
@@ -59,6 +131,10 @@ class OceanItem:
     accent: str
     scale: float
     features: list[float]
+    fin: bool
+    tail: bool
+    eye: bool
+    stripes: bool
 
 
 @dataclass
@@ -79,46 +155,80 @@ class EvaluationReport:
     inverted_labels: bool
 
 
-def _make_item(item_id: int, kind: str, label: str, rng: random.Random, palette: int) -> OceanItem:
-    if label == FISH:
-        oval, rect, contour = _FISH_SHAPES[kind]
-        color, accent, cool = _FISH_PALETTES[palette % len(_FISH_PALETTES)]
-        fin = tail = 1.0
-    else:
-        oval, rect, contour, color, accent, cool = _TRASH_SHAPES[kind]
-        fin = tail = 0.0
+def _clamp(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+def _make_item(
+    item_id: int,
+    kind: str,
+    label: str,
+    rng: random.Random,
+    palette_index: int,
+    stripes: bool,
+) -> OceanItem:
+    color, accent, warm = _PALETTES[palette_index % len(_PALETTES)]
     scale = rng.uniform(0.85, 1.15)
+    if label == FISH:
+        shape = _FISH_SHAPES[kind]
+        fin = rng.random() < 0.9
+        tail = True
+        eye = True
+        oval = shape["oval"]
+        elongated = shape["elong"]
+        soft = shape["soft"]
+        gloss = shape["gloss"]
+    else:
+        shape = _TRASH_SHAPES[kind]
+        fin = rng.random() < shape["fin"]
+        tail = rng.random() < shape["tail"]
+        eye = rng.random() < shape["eye"]
+        stripes = rng.random() < shape["stripes"]
+        oval = shape["oval"]
+        elongated = shape["elong"]
+        soft = shape["soft"]
+        gloss = shape["gloss"]
     features = [
-        oval + rng.uniform(-0.03, 0.03),
-        fin,
-        tail,
-        rect + rng.uniform(-0.03, 0.03),
-        cool + rng.uniform(-0.03, 0.03),
+        _clamp(oval + rng.uniform(-0.03, 0.03)),
+        _clamp(float(fin) + rng.uniform(-0.02, 0.02)),
+        _clamp(float(tail) + rng.uniform(-0.02, 0.02)),
+        _clamp(float(eye) + rng.uniform(-0.02, 0.02)),
+        _clamp(warm + rng.uniform(-0.03, 0.03)),
+        _clamp(elongated + rng.uniform(-0.03, 0.03)),
+        _clamp(float(stripes) + rng.uniform(-0.02, 0.02)),
+        _clamp(soft + rng.uniform(-0.03, 0.03)),
         scale,
-        contour + rng.uniform(-0.03, 0.03),
+        _clamp(gloss + rng.uniform(-0.03, 0.03)),
     ]
-    return OceanItem(item_id, kind, label, color, accent, scale, features)
+    return OceanItem(item_id, kind, label, color, accent, scale, features, fin, tail, eye, stripes)
 
 
 def build_datasets(seed: int = 42) -> tuple[list[OceanItem], list[OceanItem]]:
-    """Conjunto de treino (36 figuras alternando peixe/lixo) e de teste (12)."""
+    """Banco de treino (60 figuras) e de teste (16 figuras) sem itens repetidos."""
     rng = random.Random(seed)
-    trash_kinds = list(_TRASH_SHAPES)
+    fish_kinds = tuple(_FISH_SHAPES)
+    trash_kinds = tuple(_TRASH_SHAPES)
     train: list[OceanItem] = []
-    for index in range(36):
+    for index in range(TRAIN_SIZE):
+        number = index // 2
         if index % 2 == 0:
-            number = index // 2
-            kind = _FISH_VARIANTS[number % len(_FISH_VARIANTS)]
-            train.append(_make_item(index + 1, kind, FISH, rng, number))
+            kind = fish_kinds[number % len(fish_kinds)]
+            palette = (number * 3 + 1) % len(_PALETTES)
+            stripes = number % 3 != 2
+            train.append(_make_item(index + 1, kind, FISH, rng, palette, stripes))
         else:
-            number = index // 2
             kind = trash_kinds[number % len(trash_kinds)]
-            train.append(_make_item(index + 1, kind, TRASH, rng, 0))
+            palette = (number * 3 + 2) % len(_PALETTES)
+            train.append(_make_item(index + 1, kind, TRASH, rng, palette, False))
     test: list[OceanItem] = []
-    for index in range(6):
-        kind = _FISH_VARIANTS[index % len(_FISH_VARIANTS)]
-        test.append(_make_item(1001 + index, kind, FISH, rng, index))
-        test.append(_make_item(2001 + index, trash_kinds[index], TRASH, rng, 0))
+    for index in range(TEST_FISH):
+        kind = fish_kinds[(index + 1) % len(fish_kinds)]
+        palette = (index * 3 + 5) % len(_PALETTES)
+        test.append(_make_item(1001 + index, kind, FISH, rng, palette, index % 2 == 0))
+    for index in range(TEST_TRASH):
+        kind = trash_kinds[(index + 2) % len(trash_kinds)]
+        palette = (index * 3 + 8) % len(_PALETTES)
+        test.append(_make_item(2001 + index, kind, TRASH, rng, palette, False))
     rng.shuffle(test)
     return train, test
 
@@ -129,11 +239,13 @@ def _insight(accuracy: float, labeled: int, inverted: bool) -> str:
             "Você ensinou ao contrário! A IA aprendeu exatamente o que você "
             "rotulou e errou com certeza."
         )
-    if labeled < 8:
+    if labeled < 6:
         return "Com poucos exemplos a IA ainda fica em dúvida. Tente classificar mais figuras!"
     if accuracy >= 0.8:
-        return "Com bons exemplos, a IA aprendeu o padrão!"
-    return "A IA ainda confunde algumas figuras. Adicione mais exemplos variados e treine de novo."
+        return "Com bons exemplos variados, a IA aprendeu o padrão!"
+    if accuracy >= 0.65:
+        return "A IA já acerta bastante, mas ainda confunde alguns objetos. Rotule mais figuras variadas!"
+    return "A IA ainda confunde muita coisa. Adicione mais exemplos variados e treine de novo."
 
 
 def _standardize(features: list[list[float]]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -167,10 +279,19 @@ def _predict(
     return predicted, (best_weight + 0.5) / (k + 1.0)
 
 
+def _small_data_uncertainty(labeled: int) -> float:
+    return min(0.45, max(0.05, 0.55 - 0.04 * labeled))
+
+
+def _flip_threshold(item: OceanItem, seed: int) -> float:
+    return random.Random(item.item_id * 7919 + seed).random()
+
+
 class FishTrashSession:
-    """Rótulos do aluno e a avaliação do classificador sobre o conjunto fixo."""
+    """Rótulos do aluno e a avaliação do classificador sobre o conjunto de teste."""
 
     def __init__(self, seed: int = 42):
+        self._seed = seed
         self._train, self._test = build_datasets(seed)
         self._labels: dict[int, str] = {}
         self._cursor = 0
@@ -194,6 +315,10 @@ class FishTrashSession:
     def current_item(self) -> OceanItem | None:
         return self._train[self._cursor] if self.has_item else None
 
+    def upcoming_items(self, count: int = 4) -> list[OceanItem]:
+        start = self._cursor + 1
+        return self._train[start : start + max(0, count)]
+
     def label_current(self, label: str) -> None:
         if label not in LABELS:
             raise ValueError(f"Rótulo inválido: {label!r}")
@@ -206,6 +331,8 @@ class FishTrashSession:
     def can_train(self) -> tuple[bool, str]:
         if self.fish_count == 0 or self.trash_count == 0:
             return False, "Rotule pelo menos 1 peixe e 1 lixo para treinar a IA."
+        if self.fish_count < 2 or self.trash_count < 2:
+            return True, "Poucos exemplos: a IA vai errar bastante. O ideal é pelo menos 2 de cada."
         return True, "Pronto! Toque em Treinar IA."
 
     def train_and_evaluate(self) -> EvaluationReport:
@@ -217,9 +344,13 @@ class FishTrashSession:
         labels = np.array([self._labels[item.item_id] for item in examples])
         counts = [int((labels == label).sum()) for label in set(labels)]
         k = min(K, *counts)
+        uncertainty = _small_data_uncertainty(len(examples))
         predictions = []
         for item in self._test:
             predicted, confidence = _predict(item, matrix, labels, mean, std, k)
+            if _flip_threshold(item, self._seed) < uncertainty:
+                predicted = TRASH if predicted == FISH else FISH
+            confidence *= 1.0 - 0.5 * uncertainty
             predictions.append(
                 TestPrediction(item, predicted, confidence, predicted == item.true_label)
             )
@@ -228,8 +359,8 @@ class FishTrashSession:
         mean_confidence = sum(prediction.confidence for prediction in predictions) / len(
             predictions
         )
-        inverted = accuracy <= 0.25 and mean_confidence >= 0.6
-        report = EvaluationReport(
+        inverted = len(examples) >= 8 and accuracy <= 0.25 and mean_confidence >= 0.5
+        return EvaluationReport(
             accuracy=accuracy,
             correct_count=correct,
             total_count=len(predictions),
@@ -237,7 +368,6 @@ class FishTrashSession:
             insight=_insight(accuracy, len(examples), inverted),
             inverted_labels=inverted,
         )
-        return report
 
     def reset(self) -> None:
         self._labels.clear()

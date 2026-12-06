@@ -2,8 +2,8 @@
 Estado e ações da tela "Peixe ou Lixo" (Page.qml só lê e chama isto).
 
 O aluno rotula figuras; train() treina o KNN de logic.py com esses rótulos e
-mostra a avaliação no conjunto de teste. classifyMore() mantém os rótulos
-para a acurácia subir com mais exemplos; reset() recomeça do zero.
+mostra a avaliação no conjunto de teste separado. classifyMore() mantém os
+rótulos para a acurácia subir com mais exemplos; reset() recomeça do zero.
 """
 
 from __future__ import annotations
@@ -13,10 +13,24 @@ from collections.abc import Callable
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
-from modules.peixe_lixo.logic import FISH, TRASH, FishTrashSession
+from modules.peixe_lixo.logic import FISH, TRASH, FishTrashSession, OceanItem
 from ui.models import ListModel
 
 _PREDICTED_NAMES = {FISH: "Peixe", TRASH: "Lixo"}
+_QUEUE_SIZE = 4
+
+
+def _item_payload(item: OceanItem) -> dict:
+    return {
+        "kind": item.kind,
+        "color": item.color,
+        "accent": item.accent,
+        "scale": item.scale,
+        "fin": item.fin,
+        "tail": item.tail,
+        "eye": item.eye,
+        "stripes": item.stripes,
+    }
 
 
 class FishTrashController(QObject):
@@ -36,6 +50,10 @@ class FishTrashController(QObject):
                 "bodyColor",
                 "accentColor",
                 "itemScale",
+                "fin",
+                "tail",
+                "eye",
+                "stripes",
                 "predicted",
                 "confidenceText",
                 "correct",
@@ -47,6 +65,9 @@ class FishTrashController(QObject):
         self._insight_text = ""
         self._status = ""
         self._error = False
+        self._correct_count = 0
+        self._wrong_count = 0
+        self._total_count = 0
         self._closed = False
 
     def _get_title(self) -> str:
@@ -84,14 +105,10 @@ class FishTrashController(QObject):
 
     def _get_current_item(self) -> dict:
         item = self._session.current_item()
-        if item is None:
-            return {}
-        return {
-            "kind": item.kind,
-            "color": item.color,
-            "accent": item.accent,
-            "scale": item.scale,
-        }
+        return _item_payload(item) if item is not None else {}
+
+    def _get_queue(self) -> list[dict]:
+        return [_item_payload(item) for item in self._session.upcoming_items(_QUEUE_SIZE)]
 
     def _get_results(self) -> ListModel:
         return self._results
@@ -108,6 +125,15 @@ class FishTrashController(QObject):
     def _get_error(self) -> bool:
         return self._error
 
+    def _get_correct_count(self) -> int:
+        return self._correct_count
+
+    def _get_wrong_count(self) -> int:
+        return self._wrong_count
+
+    def _get_total_count(self) -> int:
+        return self._total_count
+
     title = Property(str, _get_title, constant=True)
     phase = Property(str, _get_phase, notify=changed)
     labeledCount = Property(int, _get_labeled_count, notify=changed)
@@ -118,11 +144,15 @@ class FishTrashController(QObject):
     canTrain = Property(bool, _get_can_train, notify=changed)
     trainHint = Property(str, _get_train_hint, notify=changed)
     currentItem = Property("QVariantMap", _get_current_item, notify=changed)
+    queue = Property("QVariantList", _get_queue, notify=changed)
     results = Property(QObject, _get_results, constant=True)
     accuracyText = Property(str, _get_accuracy_text, notify=changed)
     insightText = Property(str, _get_insight_text, notify=changed)
     status = Property(str, _get_status, notify=changed)
     error = Property(bool, _get_error, notify=changed)
+    correctCount = Property(int, _get_correct_count, notify=changed)
+    wrongCount = Property(int, _get_wrong_count, notify=changed)
+    totalCount = Property(int, _get_total_count, notify=changed)
 
     @Slot()
     def labelFish(self) -> None:
@@ -145,12 +175,17 @@ class FishTrashController(QObject):
         self._phase = "results"
         self._results.clear()
         for prediction in report.predictions:
+            item = prediction.item
             self._results.append(
                 {
-                    "kind": prediction.item.kind,
-                    "bodyColor": prediction.item.color,
-                    "accentColor": prediction.item.accent,
-                    "itemScale": prediction.item.scale,
+                    "kind": item.kind,
+                    "bodyColor": item.color,
+                    "accentColor": item.accent,
+                    "itemScale": item.scale,
+                    "fin": item.fin,
+                    "tail": item.tail,
+                    "eye": item.eye,
+                    "stripes": item.stripes,
                     "predicted": _PREDICTED_NAMES[prediction.predicted],
                     "confidenceText": f"{round(prediction.confidence * 100)}%",
                     "correct": prediction.correct,
@@ -159,6 +194,9 @@ class FishTrashController(QObject):
             )
         percent = round(report.accuracy * 100)
         self._accuracy_text = f"Acertou {report.correct_count} de {report.total_count} ({percent}%)"
+        self._correct_count = report.correct_count
+        self._wrong_count = report.total_count - report.correct_count
+        self._total_count = report.total_count
         self._insight_text = report.insight
         self._status, self._error = "", False
         self.changed.emit()
@@ -171,6 +209,9 @@ class FishTrashController(QObject):
         self._results.clear()
         self._accuracy_text = ""
         self._insight_text = ""
+        self._correct_count = 0
+        self._wrong_count = 0
+        self._total_count = 0
         self._status, self._error = "", False
         self.changed.emit()
 
@@ -184,6 +225,9 @@ class FishTrashController(QObject):
         self._results.clear()
         self._accuracy_text = ""
         self._insight_text = ""
+        self._correct_count = 0
+        self._wrong_count = 0
+        self._total_count = 0
         self._status, self._error = "", False
         self.changed.emit()
 
