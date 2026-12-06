@@ -6,13 +6,19 @@ import pytest
 
 
 @patch("google.genai.Client")
-def test_init_vertex_ai_passa_projeto_e_local(mock_genai):
+def test_init_vertex_ai_com_api_key_nao_passa_projeto(mock_genai):
     from api.llm_client import LLMClient
 
     LLMClient(api_key="chave", project="projeto", location="regiao")
-    mock_genai.assert_called_once_with(
-        vertexai=True, project="projeto", location="regiao", api_key="chave"
-    )
+    mock_genai.assert_called_once_with(vertexai=True, api_key="chave")
+
+
+@patch("google.genai.Client")
+def test_init_vertex_ai_sem_api_key_passa_projeto_e_local(mock_genai):
+    from api.llm_client import LLMClient
+
+    LLMClient(api_key="", project="projeto", location="regiao")
+    mock_genai.assert_called_once_with(vertexai=True, project="projeto", location="regiao")
 
 
 @patch("google.genai.Client")

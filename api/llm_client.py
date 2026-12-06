@@ -145,12 +145,13 @@ class LLMClient:
         self.fast_model = fast_model
         self.timeout = timeout
         if vertexai:
-            self._client = genai.Client(
-                vertexai=True,
-                project=project,
-                location=location,
-                api_key=api_key,
-            )
+            kwargs: dict[str, Any] = {"vertexai": True}
+            if api_key:
+                kwargs["api_key"] = api_key
+            else:
+                kwargs["project"] = project
+                kwargs["location"] = location
+            self._client = genai.Client(**kwargs)
         else:
             self._client = genai.Client(api_key=api_key)
         self._chat = self._nova_sessao()

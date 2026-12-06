@@ -99,8 +99,8 @@ def test_build_llm_usa_o_modelo_configurado(mock_genai, tmp_path, monkeypatch):
     assert problem is None and client._cloud.model == "modelo-x"
     kwargs = mock_genai.call_args.kwargs
     assert kwargs["vertexai"] is True
-    assert kwargs["project"] == DEFAULT_VERTEX_PROJECT
-    assert kwargs["location"] == DEFAULT_VERTEX_LOCATION
+    assert kwargs["api_key"] == "k"
+    assert "project" not in kwargs
 
 
 @patch("google.genai.Client")
@@ -114,9 +114,8 @@ def test_build_llm_le_vertex_do_ambiente(mock_genai, tmp_path, monkeypatch):
     assert client._cloud.model == "gemini-2.5-flash"
     assert client._cloud.fast_model == "gemini-2.5-flash-lite"
     kwargs = mock_genai.call_args.kwargs
+    assert kwargs["vertexai"] is True
     assert kwargs["api_key"] == "chave"
-    assert kwargs["project"] == "projeto"
-    assert kwargs["location"] == "regiao"
 
 
 @patch("google.genai.Client")
@@ -130,9 +129,9 @@ def test_build_llm_le_vertex_do_dotenv(mock_genai, tmp_path, monkeypatch):
     )
     assert problem is None
     kwargs = mock_genai.call_args.kwargs
+    assert kwargs["vertexai"] is True
     assert kwargs["api_key"] == "chave"
-    assert kwargs["project"] == "projeto"
-    assert kwargs["location"] == "regiao"
+    assert "project" not in kwargs
 
 
 @patch("google.genai.Client")
