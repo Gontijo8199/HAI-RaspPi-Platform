@@ -59,19 +59,15 @@ MODEL_SPECS: tuple[ModelSpec, ...] = (
     ),
 )
 
-DEFAULT_LOCAL_LLM_FILE = "Qwen_Qwen3-1.7B-Q4_K_M.gguf"
+DEFAULT_LOCAL_LLM_FILE = "gemma-4-E2B-it-Q4_0.gguf"
 DEFAULT_LOCAL_LLM_URL = (
-    "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
+    "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_0.gguf"
 )
-LOCAL_LLM_SPEC = ModelSpec("qwen3_1_7b", MODELS_DIR / DEFAULT_LOCAL_LLM_FILE, DEFAULT_LOCAL_LLM_URL)
+LOCAL_LLM_SPEC = ModelSpec("gemma4_e2b", MODELS_DIR / DEFAULT_LOCAL_LLM_FILE, DEFAULT_LOCAL_LLM_URL)
 
-DEFAULT_LOCAL_TOOL_LLM_FILE = "Qwen_Qwen3-4B-Q4_K_M.gguf"
-DEFAULT_LOCAL_TOOL_LLM_URL = (
-    "https://huggingface.co/bartowski/Qwen_Qwen3-4B-GGUF/resolve/main/Qwen_Qwen3-4B-Q4_K_M.gguf"
-)
-LOCAL_TOOL_LLM_SPEC = ModelSpec(
-    "qwen3_4b_tools", MODELS_DIR / DEFAULT_LOCAL_TOOL_LLM_FILE, DEFAULT_LOCAL_TOOL_LLM_URL
-)
+DEFAULT_LOCAL_TOOL_LLM_FILE = DEFAULT_LOCAL_LLM_FILE
+DEFAULT_LOCAL_TOOL_LLM_URL = DEFAULT_LOCAL_LLM_URL
+LOCAL_TOOL_LLM_SPEC = LOCAL_LLM_SPEC
 
 _locks: dict[Path, threading.Lock] = {}
 _locks_guard = threading.Lock()

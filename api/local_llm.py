@@ -1,4 +1,4 @@
-"""Cliente LLM local (Qwen3 1.7B geral + Qwen3 4B para ferramentas via llama-cpp-python)."""
+"""Cliente LLM local (Gemma 4 E2B via llama-cpp-python)."""
 
 from __future__ import annotations
 
@@ -39,6 +39,8 @@ _PHOTO_ONLY = "Preciso de Wi-Fi para analisar fotos. Escreva sua pergunta em tex
 _NO_TEXT = "Escreva uma pergunta para eu responder no modo offline."
 _THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 _THINK_OPEN = re.compile(r"<think>.*", re.DOTALL)
+_GEMMA_THOUGHT_BLOCK = re.compile(r"<\|channel>thought.*?<channel\|>", re.DOTALL)
+_GEMMA_THOUGHT_OPEN = re.compile(r"<\|channel>thought.*", re.DOTALL)
 _TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 _TOOL_RESIDUE = re.compile(r"<tool_call>[^<\n]*</[^>]+>|<tool_call>.*|</tool_call>")
 CONTINUATION_MARK = "\u200b"
@@ -46,7 +48,9 @@ CONTINUATION_MARK = "\u200b"
 
 def _strip_think(text: str) -> str:
     cleaned = _THINK_BLOCK.sub("", text)
-    return _THINK_OPEN.sub("", cleaned).strip()
+    cleaned = _THINK_OPEN.sub("", cleaned)
+    cleaned = _GEMMA_THOUGHT_BLOCK.sub("", cleaned)
+    return _GEMMA_THOUGHT_OPEN.sub("", cleaned).strip()
 
 
 def _continues_word(text: str, token: str) -> bool:
@@ -98,8 +102,9 @@ class LocalLLMClient:
         '<tool_call>{{"name": "nome_da_ferramenta", "arguments": {{"parametro": "valor"}}}}</tool_call>\n'
         "Regras:\n"
         '1. Preencha todos os parâmetros obrigatórios dentro de "arguments".\n'
-        "2. Você pode chamar uma ou mais ferramentas até ter todos os dados necessários.\n"
-        "3. Quando já tiver todos os resultados, responda ao aluno em português simples, "
+        "2. Pense de forma breve e objetiva antes de chamar a ferramenta ou responder.\n"
+        "3. Você pode chamar uma ou mais ferramentas até ter todos os dados necessários.\n"
+        "4. Quando já tiver todos os resultados, responda ao aluno em português simples, "
         "sem nenhuma tag <tool_call>."
     )
 
@@ -293,6 +298,13 @@ class LocalLLMClient:
             return "/no_think\n" + self.SYSTEM_PROMPT
         return self.SYSTEM_PROMPT
 
+    def _tool_system_prompt(self, system: str) -> str:
+        active_path = self.tool_model_path or self.model_path
+        name = active_path.name.lower()
+        if "gemma-4" in name or "gemma4" in name:
+            return "<|think|>\n" + system
+        return system
+
     async def _stream(self, prompt: str) -> AsyncIterator[str]:
         llm = await self._ensure_loaded()
         messages = [
@@ -438,7 +450,7 @@ class LocalLLMClient:
         if system_instruction:
             system = f"{system_instruction}\n\n{system}"
         messages = [
-            {"role": "system", "content": system},
+            {"role": "system", "content": self._tool_system_prompt(system)},
             {"role": "user", "content": prompt},
         ]
         steps: list[dict[str, Any]] = []

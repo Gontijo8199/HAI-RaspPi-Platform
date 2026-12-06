@@ -403,3 +403,30 @@ async def test_close_libera_o_modelo_carregado(model_path):
 
     assert llama.closed == 1
     assert client._llm is None
+
+
+async def test_gemma4_ativa_think_so_em_ferramentas_e_limpa_canal_thought(tmp_path):
+    gemma_path = tmp_path / "gemma-4-E2B-it-Q4_0.gguf"
+    gemma_path.write_bytes(b"GGUF")
+    llama = FakeLlama()
+    llama.stream_chunks = [_chunk("Oi!")]
+    llama.replies = [
+        '<|channel>thought\nPreciso somar 2 e 3.<channel|><tool_call>{"name": "somar", "arguments": {"a": 2, "b": 3}}</tool_call>',
+        "<|channel>thought\nTenho o resultado.<channel|>O resultado é 5.",
+    ]
+    client = _client(gemma_path, llama)
+
+    chat_tokens = [token async for token in client.send_parts_stream(["oi"])]
+    assert "".join(chat_tokens) == "Oi!"
+    assert not llama.chat_calls[0]["messages"][0]["content"].startswith("<|think|>")
+
+    texto, steps = await client.generate_with_tools(
+        "quanto é 2 + 3?",
+        [{"name": "somar", "description": "Soma.", "parameters": {}}],
+        lambda _name, _args: "5",
+    )
+
+    assert llama.chat_calls[1]["messages"][0]["content"].startswith("<|think|>\n")
+    assert texto == "O resultado é 5."
+    assert "<|channel>" not in texto
+    assert [step["type"] for step in steps] == ["tool_call", "tool_result"]

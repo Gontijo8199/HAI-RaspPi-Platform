@@ -17,14 +17,14 @@ project = "gen-lang-client-0575378482"
 location = "us-central1"
 
 [local_llm]
-# Modelo local geral (Qwen3 1.7B) e modelo dedicado a ferramentas (Qwen3 4B com thinking).
+# Modelo local único (Gemma 4 E2B Q4_0): chat rápido sem thinking e ferramentas com <|think|>.
 # enabled = false volta ao comportamento antigo: LLM só na nuvem.
 enabled = true
 mode = "auto"                 # auto | cloud | local
-model_file = "Qwen_Qwen3-1.7B-Q4_K_M.gguf"
-model_url = "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
-tool_model_file = "Qwen_Qwen3-4B-Q4_K_M.gguf"
-tool_model_url = "https://huggingface.co/bartowski/Qwen_Qwen3-4B-GGUF/resolve/main/Qwen_Qwen3-4B-Q4_K_M.gguf"
+model_file = "gemma-4-E2B-it-Q4_0.gguf"
+model_url = "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_0.gguf"
+tool_model_file = "gemma-4-E2B-it-Q4_0.gguf"
+tool_model_url = "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_0.gguf"
 n_ctx = 4096
 n_threads = 4
 
