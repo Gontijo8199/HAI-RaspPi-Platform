@@ -3,7 +3,7 @@
 # config/secrets.toml ([api] key).
 
 [api]
-model = "gemini-2.5-flash"
+model = "gemini-3-flash-preview"
 # Modelo rápido para tarefas curtas (ex.: próxima palavra).
 fast_model = "gemini-2.5-flash-lite"
 # Espera máxima (s) por cada trecho da resposta do LLM. Modelos lentos (ex.: com
@@ -17,13 +17,15 @@ project = "gen-lang-client-0575378482"
 location = "us-central1"
 
 [local_llm]
-# Modelo local (Gemma 3 1B em GGUF) usado quando não há internet.
+# Modelo local geral (Qwen3 1.7B) e modelo dedicado a ferramentas (Qwen3 4B com thinking).
 # enabled = false volta ao comportamento antigo: LLM só na nuvem.
 enabled = true
 mode = "auto"                 # auto | cloud | local
-model_file = "gemma-3-1b-it-qat-Q4_0.gguf"
-model_url = "https://huggingface.co/bartowski/google_gemma-3-1b-it-qat-GGUF/resolve/main/google_gemma-3-1b-it-qat-Q4_0.gguf"
-n_ctx = 2048
+model_file = "Qwen_Qwen3-1.7B-Q4_K_M.gguf"
+model_url = "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
+tool_model_file = "Qwen_Qwen3-4B-Q4_K_M.gguf"
+tool_model_url = "https://huggingface.co/bartowski/Qwen_Qwen3-4B-GGUF/resolve/main/Qwen_Qwen3-4B-Q4_K_M.gguf"
+n_ctx = 4096
 n_threads = 4
 
 [stt]

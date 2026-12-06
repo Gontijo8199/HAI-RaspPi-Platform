@@ -151,7 +151,7 @@ class LLMClient:
     def __init__(
         self,
         api_key: str,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3-flash-preview",
         timeout: float = 30.0,
         image_model: str = "gemini-2.5-flash-image",
         fast_model: str = "gemini-2.5-flash-lite",

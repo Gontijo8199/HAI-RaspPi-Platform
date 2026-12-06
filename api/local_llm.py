@@ -1,4 +1,4 @@
-"""Cliente LLM local (Gemma 3 1B em GGUF via llama-cpp-python) para uso sem internet."""
+"""Cliente LLM local (Qwen3 1.7B geral + Qwen3 4B para ferramentas via llama-cpp-python)."""
 
 from __future__ import annotations
 
@@ -23,7 +23,9 @@ from api.llm_client import (
 from vision.image import CapturedImage
 from vision.model_downloader import (
     DEFAULT_LOCAL_LLM_URL,
+    DEFAULT_LOCAL_TOOL_LLM_URL,
     LOCAL_LLM_SPEC,
+    LOCAL_TOOL_LLM_SPEC,
     ensure_model,
     should_download,
 )
@@ -35,9 +37,16 @@ _MAX_HISTORY = 12
 _PHOTO_NOTICE = "(Modo offline: sem Wi-Fi, respondo só ao texto da pergunta.)\n\n"
 _PHOTO_ONLY = "Preciso de Wi-Fi para analisar fotos. Escreva sua pergunta em texto."
 _NO_TEXT = "Escreva uma pergunta para eu responder no modo offline."
+_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
+_THINK_OPEN = re.compile(r"<think>.*", re.DOTALL)
 _TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 _TOOL_RESIDUE = re.compile(r"<tool_call>[^<\n]*</[^>]+>|<tool_call>.*|</tool_call>")
 CONTINUATION_MARK = "\u200b"
+
+
+def _strip_think(text: str) -> str:
+    cleaned = _THINK_BLOCK.sub("", text)
+    return _THINK_OPEN.sub("", cleaned).strip()
 
 
 def _continues_word(text: str, token: str) -> bool:
@@ -54,18 +63,22 @@ def _continues_word(text: str, token: str) -> bool:
 
 
 def _clean_tool_text(text: str) -> str:
-    return _TOOL_RESIDUE.sub("", text).strip()
+    return _TOOL_RESIDUE.sub("", _strip_think(text)).strip()
 
 
 def _tool_calls(text: str) -> list[tuple[str, dict[str, Any]]]:
     calls: list[tuple[str, dict[str, Any]]] = []
-    for match in _TOOL_CALL.finditer(text):
+    for match in _TOOL_CALL.finditer(_strip_think(text)):
         try:
             data = json.loads(match.group(1))
         except (TypeError, ValueError):
             continue
         name = data.get("name")
-        args = data.get("args") or {}
+        args = data.get("arguments")
+        if args is None:
+            args = data.get("args")
+        if args is None:
+            args = {}
         if isinstance(name, str) and isinstance(args, dict):
             calls.append((name, args))
     return calls
@@ -78,11 +91,16 @@ class LocalLLMClient:
         "com exemplos do cotidiano e no máximo 120 palavras."
     )
     TOOL_PROMPT = (
-        "Você é um tutor escolar. Ferramentas disponíveis:\n{tools}\n"
-        "Para chamar uma ferramenta, responda APENAS com a tag abaixo, "
-        "sem texto antes ou depois:\n"
-        '<tool_call>{{"name": "calculadora", "args": {{"expressao": "14 + 27"}}}}</tool_call>\n'
-        "Quando já souber a resposta, responda em texto simples, sem nenhuma tag."
+        "Você é um assistente com acesso a ferramentas. "
+        "Sempre consulte as ferramentas disponíveis antes de responder.\n"
+        "Ferramentas disponíveis e seus parâmetros:\n{tools}\n\n"
+        "FORMATO OBRIGATÓRIO para chamar uma ferramenta (use exatamente esta tag JSON):\n"
+        '<tool_call>{{"name": "nome_da_ferramenta", "arguments": {{"parametro": "valor"}}}}</tool_call>\n'
+        "Regras:\n"
+        '1. Preencha todos os parâmetros obrigatórios dentro de "arguments".\n'
+        "2. Você pode chamar uma ou mais ferramentas até ter todos os dados necessários.\n"
+        "3. Quando já tiver todos os resultados, responda ao aluno em português simples, "
+        "sem nenhuma tag <tool_call>."
     )
 
     def __init__(
@@ -93,6 +111,8 @@ class LocalLLMClient:
         n_threads: int = 4,
         auto_download: bool | None = None,
         llama_factory: Callable[..., Any] | None = None,
+        tool_model_path: Path | None = None,
+        tool_model_url: str = DEFAULT_LOCAL_TOOL_LLM_URL,
     ):
         if llama_factory is None:
             try:
@@ -102,11 +122,14 @@ class LocalLLMClient:
             llama_factory = Llama
         self.model_path = Path(model_path)
         self.model_url = model_url
+        self.tool_model_path = Path(tool_model_path) if tool_model_path is not None else None
+        self.tool_model_url = tool_model_url
         self.n_ctx = n_ctx
         self.n_threads = n_threads
         self._auto_download = auto_download
         self._llama_factory = llama_factory
         self._llm: Any | None = None
+        self._tool_llm: Any | None = None
         self._infer_lock = threading.Lock()
         self._closed = False
         self._cancel_event: threading.Event | None = None
@@ -120,8 +143,11 @@ class LocalLLMClient:
 
     def _release_locked(self) -> None:
         llm, self._llm = self._llm, None
+        tool_llm, self._tool_llm = self._tool_llm, None
         if llm is not None:
             self._close_llama(llm)
+        if tool_llm is not None and tool_llm is not llm:
+            self._close_llama(tool_llm)
 
     def _close_if_idle(self) -> None:
         if not self._closed:
@@ -169,17 +195,56 @@ class LocalLLMClient:
         logger.info("Modelo local carregado: %s", self.model_path.name)
         return llm
 
+    def _load_tool(self) -> Any:
+        if self.tool_model_path is None or self.tool_model_path == self.model_path:
+            return self._load()
+        if self._closed:
+            raise LLMError("O modo offline foi encerrado.")
+        if not self.tool_model_path.exists() and should_download(
+            self.tool_model_path, LOCAL_TOOL_LLM_SPEC.path, self._auto_download
+        ):
+            try:
+                ensure_model(self.tool_model_path, self.tool_model_url, timeout_s=900.0)
+            except Exception as exc:
+                raise LLMError(
+                    "Não consegui baixar o modelo local de ferramentas. "
+                    "Conecte o tablet ao Wi-Fi uma vez para baixá-lo."
+                ) from exc
+        if not self.tool_model_path.exists():
+            return self._load()
+        with self._infer_lock:
+            if self._tool_llm is not None:
+                return self._tool_llm
+            if self._closed:
+                raise LLMError("O modo offline foi encerrado.")
+            llm = self._llama_factory(
+                model_path=str(self.tool_model_path),
+                n_ctx=max(self.n_ctx, 4096),
+                n_threads=self.n_threads,
+                logits_all=False,
+                verbose=False,
+            )
+            self._tool_llm = llm
+        if self._closed:
+            self._close_if_idle()
+            raise LLMError("O modo offline foi encerrado.")
+        logger.info("Modelo local de ferramentas carregado: %s", self.tool_model_path.name)
+        return llm
+
     async def _ensure_loaded(self) -> Any:
         return await asyncio.to_thread(self._load)
 
-    def _infer_chat(self, llm: Any, messages: list[dict[str, str]]) -> Any:
+    async def _ensure_tool_loaded(self) -> Any:
+        return await asyncio.to_thread(self._load_tool)
+
+    def _infer_chat(self, llm: Any, messages: list[dict[str, str]], max_tokens: int = 256) -> Any:
         try:
             with self._infer_lock:
                 if self._closed:
                     self._release_locked()
                     raise LLMError("O modo offline foi encerrado.")
                 return llm.create_chat_completion(
-                    messages=messages, max_tokens=256, temperature=0.7
+                    messages=messages, max_tokens=max_tokens, temperature=0.4
                 )
         finally:
             self._close_if_idle()
@@ -223,10 +288,15 @@ class LocalLLMClient:
             async for token in stream:
                 yield token
 
+    def _chat_system_prompt(self) -> str:
+        if "qwen" in self.model_path.name.lower():
+            return "/no_think\n" + self.SYSTEM_PROMPT
+        return self.SYSTEM_PROMPT
+
     async def _stream(self, prompt: str) -> AsyncIterator[str]:
         llm = await self._ensure_loaded()
         messages = [
-            {"role": "system", "content": self.SYSTEM_PROMPT},
+            {"role": "system", "content": self._chat_system_prompt()},
             *self._history,
             {"role": "user", "content": prompt},
         ]
@@ -294,10 +364,12 @@ class LocalLLMClient:
                 )
                 self._trim_history()
 
-    async def _complete(self, messages: list[dict[str, str]]) -> str:
-        llm = await self._ensure_loaded()
+    async def _complete(
+        self, messages: list[dict[str, str]], *, use_tool_model: bool = False, max_tokens: int = 256
+    ) -> str:
+        llm = await (self._ensure_tool_loaded() if use_tool_model else self._ensure_loaded())
         try:
-            result = await asyncio.to_thread(self._infer_chat, llm, messages)
+            result = await asyncio.to_thread(self._infer_chat, llm, messages, max_tokens)
         except Exception as exc:
             logger.error("Erro na IA local: %s", type(exc).__name__)
             raise LLMError(describe_error(exc)) from exc
@@ -373,7 +445,7 @@ class LocalLLMClient:
         seen_calls: set[tuple[str, str]] = set()
         collected_results: list[str] = []
         for _ in range(max_steps):
-            text = await self._complete(messages)
+            text = await self._complete(messages, use_tool_model=True, max_tokens=1024)
             calls = _tool_calls(text)
             if not calls:
                 cleaned = _clean_tool_text(text)
@@ -388,7 +460,7 @@ class LocalLLMClient:
                     fresh_calls.append((name, args))
             if not fresh_calls:
                 break
-            messages.append({"role": "assistant", "content": text})
+            messages.append({"role": "assistant", "content": _strip_think(text) or text})
             results: list[str] = []
             for name, args in fresh_calls:
                 steps.append({"type": "tool_call", "name": name, "args": args})
@@ -421,7 +493,9 @@ class LocalLLMClient:
                 + "\n".join(collected_results),
             },
         ]
-        answer = _clean_tool_text(await self._complete(synth_messages))
+        answer = _clean_tool_text(
+            await self._complete(synth_messages, use_tool_model=True, max_tokens=512)
+        )
         return answer or "\n".join(collected_results), steps
 
     async def generate_image(self, prompt: str) -> bytes:

@@ -111,7 +111,7 @@ def test_build_llm_le_vertex_do_ambiente(mock_genai, tmp_path, monkeypatch):
     monkeypatch.setenv("VERTEX_LOCATION", "regiao")
     client, problem = build_llm({"local_llm": {"enabled": False}}, {})
     assert problem is None
-    assert client._cloud.model == "gemini-2.5-flash"
+    assert client._cloud.model == "gemini-3-flash-preview"
     assert client._cloud.fast_model == "gemini-2.5-flash-lite"
     kwargs = mock_genai.call_args.kwargs
     assert kwargs["vertexai"] is True
@@ -140,7 +140,7 @@ def test_build_llm_pode_desligar_vertex(mock_genai, tmp_path, monkeypatch):
     client, problem = build_llm(
         {"api": {"vertexai": False}, "local_llm": {"enabled": False}}, {"api": {"key": "k"}}
     )
-    assert problem is None and client._cloud.model == "gemini-2.5-flash"
+    assert problem is None and client._cloud.model == "gemini-3-flash-preview"
     mock_genai.assert_called_once_with(api_key="k")
 
 

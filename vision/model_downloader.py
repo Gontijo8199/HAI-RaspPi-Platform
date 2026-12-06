@@ -59,12 +59,19 @@ MODEL_SPECS: tuple[ModelSpec, ...] = (
     ),
 )
 
-DEFAULT_LOCAL_LLM_FILE = "gemma-3-1b-it-qat-Q4_0.gguf"
+DEFAULT_LOCAL_LLM_FILE = "Qwen_Qwen3-1.7B-Q4_K_M.gguf"
 DEFAULT_LOCAL_LLM_URL = (
-    "https://huggingface.co/bartowski/google_gemma-3-1b-it-qat-GGUF/"
-    "resolve/main/google_gemma-3-1b-it-qat-Q4_0.gguf"
+    "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf"
 )
-LOCAL_LLM_SPEC = ModelSpec("gemma_3_1b", MODELS_DIR / DEFAULT_LOCAL_LLM_FILE, DEFAULT_LOCAL_LLM_URL)
+LOCAL_LLM_SPEC = ModelSpec("qwen3_1_7b", MODELS_DIR / DEFAULT_LOCAL_LLM_FILE, DEFAULT_LOCAL_LLM_URL)
+
+DEFAULT_LOCAL_TOOL_LLM_FILE = "Qwen_Qwen3-4B-Q4_K_M.gguf"
+DEFAULT_LOCAL_TOOL_LLM_URL = (
+    "https://huggingface.co/bartowski/Qwen_Qwen3-4B-GGUF/resolve/main/Qwen_Qwen3-4B-Q4_K_M.gguf"
+)
+LOCAL_TOOL_LLM_SPEC = ModelSpec(
+    "qwen3_4b_tools", MODELS_DIR / DEFAULT_LOCAL_TOOL_LLM_FILE, DEFAULT_LOCAL_TOOL_LLM_URL
+)
 
 _locks: dict[Path, threading.Lock] = {}
 _locks_guard = threading.Lock()
@@ -128,12 +135,15 @@ def ensure_all_models(
     *,
     include_local_llm: bool = True,
     local_llm_spec: ModelSpec = LOCAL_LLM_SPEC,
+    local_tool_llm_spec: ModelSpec | None = LOCAL_TOOL_LLM_SPEC,
 ) -> dict[str, bool]:
     """Baixa o que falta, sem interromper os demais se um modelo falhar."""
     result: dict[str, bool] = {}
     selected = list(specs)
     if include_local_llm:
         selected.append(local_llm_spec)
+        if local_tool_llm_spec is not None and local_tool_llm_spec.path != local_llm_spec.path:
+            selected.append(local_tool_llm_spec)
     for spec in selected:
         try:
             ensure_model(spec.path, spec.url)

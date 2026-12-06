@@ -29,7 +29,10 @@ from vision.camera import CameraCapture
 from vision.model_downloader import (
     DEFAULT_LOCAL_LLM_FILE,
     DEFAULT_LOCAL_LLM_URL,
+    DEFAULT_LOCAL_TOOL_LLM_FILE,
+    DEFAULT_LOCAL_TOOL_LLM_URL,
     LOCAL_LLM_SPEC,
+    LOCAL_TOOL_LLM_SPEC,
     MODELS_DIR,
     ModelSpec,
     ensure_all_models,
@@ -46,7 +49,7 @@ SETTINGS_PATH = CONFIG_DIR / "settings.toml"
 SECRETS_PATH = CONFIG_DIR / "secrets.toml"
 DOTENV_PATH = CONFIG_DIR.parent / ".env"
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3-flash-preview"
 DEFAULT_FAST_MODEL = "gemini-2.5-flash-lite"
 DEFAULT_IMAGE_MODEL = "gemini-2.5-flash-image"
 DEFAULT_VERTEX_PROJECT = "gen-lang-client-0575378482"
@@ -111,6 +114,18 @@ def _local_llm_spec(settings: dict) -> ModelSpec:
         return LOCAL_LLM_SPEC
     return ModelSpec(
         "local_llm", MODELS_DIR / file_name, cfg.get("model_url") or DEFAULT_LOCAL_LLM_URL
+    )
+
+
+def _local_tool_llm_spec(settings: dict) -> ModelSpec:
+    cfg = settings.get("local_llm", {})
+    file_name = cfg.get("tool_model_file") or DEFAULT_LOCAL_TOOL_LLM_FILE
+    if file_name == DEFAULT_LOCAL_TOOL_LLM_FILE:
+        return LOCAL_TOOL_LLM_SPEC
+    return ModelSpec(
+        "local_tool_llm",
+        MODELS_DIR / file_name,
+        cfg.get("tool_model_url") or DEFAULT_LOCAL_TOOL_LLM_URL,
     )
 
 
@@ -207,10 +222,13 @@ def build_llm(settings: dict, secrets: dict) -> tuple[Any | None, str | None]:
             from api.local_llm import LocalLLMClient
 
             spec = _local_llm_spec(settings)
+            tool_spec = _local_tool_llm_spec(settings)
             local = LocalLLMClient(
                 model_path=spec.path,
                 model_url=spec.url,
-                n_ctx=int(local_cfg.get("n_ctx", 2048)),
+                tool_model_path=tool_spec.path,
+                tool_model_url=tool_spec.url,
+                n_ctx=int(local_cfg.get("n_ctx", 4096)),
                 n_threads=int(local_cfg.get("n_threads", 4)),
             )
         except Exception as exc:
@@ -305,6 +323,7 @@ class Services:
         models_cfg = settings.get("models", {})
         self._auto_download_models = bool(models_cfg.get("auto_download", True))
         self._local_llm_spec = _local_llm_spec(settings)
+        self._local_tool_llm_spec = _local_tool_llm_spec(settings)
         self._include_local_llm = _local_llm_enabled(settings) and bool(
             models_cfg.get("download_local_llm", True)
         )
@@ -376,6 +395,7 @@ class Services:
                 ensure_all_models,
                 include_local_llm=self._include_local_llm,
                 local_llm_spec=self._local_llm_spec,
+                local_tool_llm_spec=self._local_tool_llm_spec,
             ),
             name="models-download",
         )

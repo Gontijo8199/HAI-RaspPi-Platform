@@ -97,12 +97,17 @@ def test_ensure_all_continua_quando_um_modelo_falha(tmp_path, monkeypatch):
 def test_ensure_all_tambem_baixa_o_llm_local(tmp_path, monkeypatch):
     specs = (ModelSpec("ok", tmp_path / "ok.onnx", "http://exemplo/ok.onnx"),)
     local = ModelSpec("local", tmp_path / "local.gguf", "http://exemplo/local.gguf")
+    tool = ModelSpec("tools", tmp_path / "tools.gguf", "http://exemplo/tools.gguf")
 
     def fake_urlopen(url, *, timeout, context):
         return io.BytesIO(b"gguf")
 
     monkeypatch.setattr(downloader.urllib.request, "urlopen", fake_urlopen)
-    assert ensure_all_models(specs, local_llm_spec=local) == {"ok": True, "local": True}
+    assert ensure_all_models(specs, local_llm_spec=local, local_tool_llm_spec=tool) == {
+        "ok": True,
+        "local": True,
+        "tools": True,
+    }
     assert local.path.read_bytes() == b"gguf"
 
 
