@@ -24,11 +24,11 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 20
-        anchors.rightMargin: 20
-        anchors.topMargin: 12
-        anchors.bottomMargin: 12
-        spacing: 10
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        anchors.topMargin: 8
+        anchors.bottomMargin: 8
+        spacing: 8
 
         PageHeader {
             Layout.fillWidth: true
@@ -37,32 +37,30 @@ Item {
         }
 
         RowLayout {
+            id: mainRow
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 16
+            spacing: 12
 
             ColumnLayout {
-                Layout.preferredWidth: 400
-                Layout.minimumWidth: 220
+                Layout.preferredWidth: Math.round(page.width * 0.56)
                 Layout.fillWidth: false
                 Layout.fillHeight: true
-                spacing: 10
+                spacing: 8
 
                 Item {
                     id: boardHolder
                     objectName: "boardHolder"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.minimumHeight: 200
-                    Layout.preferredHeight: 400
 
                     Rectangle {
                         id: board
                         objectName: "board"
-                        width: Math.min(400, boardHolder.width, boardHolder.height)
+                        width: Math.min(boardHolder.width, boardHolder.height)
                         height: width
                         anchors.centerIn: parent
-                        radius: 12
+                        radius: 16
                         color: theme.card
                         border.width: 2
                         border.color: theme.border
@@ -142,12 +140,13 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 10
+                    spacing: 8
 
                     HaiButton {
                         objectName: "clearButton"
                         Layout.fillWidth: true
                         text: "Limpar"
+                        textSize: theme.small
                         kind: "secondary"
                         enabled: page.controller && page.controller.hasInk
                         onClicked: page.controller.clear()
@@ -156,6 +155,7 @@ Item {
                         objectName: "gridToggleButton"
                         Layout.fillWidth: true
                         text: "Ver grade 28×28"
+                        textSize: theme.small
                         kind: page.controller && page.controller.showGrid ? "success" : "secondary"
                         onClicked: page.controller.toggleGrid()
                     }
@@ -164,7 +164,7 @@ Item {
                 Label {
                     objectName: "status"
                     Layout.fillWidth: true
-                    Layout.minimumHeight: 32
+                    Layout.minimumHeight: 20
                     text: page.controller ? page.controller.status : ""
                     wrapMode: Text.Wrap
                     font.pixelSize: theme.small
@@ -175,53 +175,61 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 12
+                spacing: 10
 
                 Rectangle {
                     objectName: "predictionCard"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 164
+                    Layout.preferredHeight: 118
                     radius: 14
                     color: theme.card
                     border.width: 1
                     border.color: theme.divider
 
-                    ColumnLayout {
+                    RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 0
+                        anchors.margins: 12
+                        spacing: 6
+                        visible: page.hasPrediction
 
                         Label {
                             objectName: "predictedDigit"
+                            Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                             Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
+                            horizontalAlignment: Text.AlignRight
                             text: page.controller ? page.controller.predictedDigit : ""
-                            visible: page.hasPrediction
-                            font.pixelSize: 72
+                            font.pixelSize: 78
                             font.bold: true
                             color: theme.green
                         }
                         Label {
-                            objectName: "predictedConfidence"
-                            Layout.fillWidth: true
-                            horizontalAlignment: Text.AlignHCenter
-                            text: page.hasPrediction ? Math.round(page.controller.predictedConfidence * 100) + "%" : ""
-                            visible: page.hasPrediction
-                            font.pixelSize: theme.body
+                            text: "·"
+                            font.pixelSize: 46
+                            font.bold: true
                             color: theme.muted
                         }
                         Label {
-                            objectName: "predictionHint"
+                            objectName: "predictedConfidence"
+                            Layout.alignment: Qt.AlignVCenter | Qt.AlignLeft
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            text: page.cardMessage
-                            visible: page.cardMessage !== ""
-                            wrapMode: Text.Wrap
-                            font.pixelSize: theme.body
-                            color: page.controller && page.controller.error ? theme.errorFg : theme.hint
+                            text: page.controller ? Math.round(page.controller.predictedConfidence * 100) + "%" : ""
+                            font.pixelSize: theme.title
+                            font.bold: true
+                            color: theme.muted
                         }
+                    }
+
+                    Label {
+                        objectName: "predictionHint"
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: page.cardMessage
+                        visible: !page.hasPrediction && page.cardMessage !== ""
+                        wrapMode: Text.Wrap
+                        font.pixelSize: theme.body
+                        color: page.controller && page.controller.error ? theme.errorFg : theme.hint
                     }
                 }
 
@@ -236,7 +244,7 @@ Item {
                     ColumnLayout {
                         objectName: "probabilities"
                         anchors.fill: parent
-                        anchors.margins: 14
+                        anchors.margins: 12
                         spacing: 4
 
                         Repeater {
@@ -246,34 +254,34 @@ Item {
                                 required property real confidence
                                 required property bool winner
                                 Layout.fillWidth: true
-                                spacing: 10
+                                spacing: 8
 
                                 Label {
                                     objectName: "probabilityDigit" + digit
-                                    Layout.preferredWidth: 24
+                                    Layout.preferredWidth: 22
                                     text: digit
-                                    font.pixelSize: theme.body
+                                    font.pixelSize: theme.small
                                     font.bold: true
                                     color: theme.text
                                 }
                                 Rectangle {
                                     objectName: "probabilityTrack" + digit
                                     Layout.fillWidth: true
-                                    height: 18
-                                    radius: 9
+                                    height: 16
+                                    radius: 8
                                     color: theme.disabledBg
 
                                     Rectangle {
                                         objectName: "probabilityBar" + digit
                                         width: parent.width * Math.min(1, confidence)
                                         height: parent.height
-                                        radius: 9
+                                        radius: 8
                                         color: winner ? theme.green : theme.blue
                                     }
                                 }
                                 Label {
                                     objectName: "probabilityPercent" + digit
-                                    Layout.preferredWidth: 52
+                                    Layout.preferredWidth: 46
                                     horizontalAlignment: Text.AlignRight
                                     text: Math.round(confidence * 100) + "%"
                                     font.pixelSize: theme.small
