@@ -1,10 +1,3 @@
-// Menu principal: um cartão por módulo ativo (modules.REGISTRY).
-//   1 módulo: cartão grande e centralizado;
-//   2 a 6: grade centralizada de até 3 colunas;
-//   mais: a mesma grade rola por arrasto, com o título fixo;
-//   0: só o aviso de configuração.
-// Um módulo indisponível (ex.: sem chave da API) continua visível, com o
-// motivo curto no cartão; o toque mostra o motivo completo no rodapé.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -14,36 +7,104 @@ Item {
     id: page
     objectName: "menuPage"
 
-    readonly property int count: app.modules.length
-    readonly property bool hero: count === 1
+    property string selectedCategory: "Tudo"
+
+    readonly property var availableCategories: {
+        var order = ["Visão", "Linguagem", "ML", "Agentes"]
+        var present = {}
+        for (var i = 0; i < app.modules.length; i++) {
+            var cat = app.modules[i].category || ""
+            if (cat && cat !== "Outros") present[cat] = true
+        }
+        var result = []
+        for (var j = 0; j < order.length; j++) {
+            if (present[order[j]]) result.push(order[j])
+        }
+        return result.length > 1 ? ["Tudo"].concat(result) : []
+    }
+
+    readonly property var visibleModules: {
+        if (selectedCategory === "Tudo" || availableCategories.length === 0) return app.modules
+        var out = []
+        for (var i = 0; i < app.modules.length; i++) {
+            if (app.modules[i].category === selectedCategory) out.push(app.modules[i])
+        }
+        return out
+    }
+
+    readonly property int count: visibleModules.length
+    readonly property bool hero: app.modules.length === 1
     readonly property int columns: Math.max(1, Math.min(3, count))
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 32
-        anchors.rightMargin: 32
-        anchors.topMargin: 24
-        anchors.bottomMargin: 20
-        spacing: 12
+        anchors.leftMargin: 28
+        anchors.rightMargin: 28
+        anchors.topMargin: 18
+        anchors.bottomMargin: 16
+        spacing: 14
 
         RowLayout {
             Layout.fillWidth: true
             spacing: 12
 
-            Label {
-                Layout.fillWidth: true
-                text: "Escolha uma atividade"
-                font.pixelSize: theme.title
-                font.bold: true
-                color: theme.text
+            ColumnLayout {
+                spacing: 2
+
+                Label {
+                    text: "Laboratórios"
+                    font.pixelSize: theme.title
+                    font.weight: Font.DemiBold
+                    color: theme.text
+                }
+
+                Label {
+                    visible: app.modules.length > 0
+                    text: page.count === 1
+                        ? "1 atividade disponível"
+                        : page.count + " atividades interativas"
+                    font.pixelSize: theme.small
+                    color: theme.muted
+                }
             }
 
-            HaiButton {
-                objectName: "llmModeButton"
-                kind: "secondary"
-                text: app.llmModeLabel
-                visible: app.llmModeLabel !== ""
-                onClicked: app.cycleLlmMode()
+            Item { Layout.fillWidth: true }
+
+            Row {
+                visible: page.availableCategories.length > 0
+                spacing: 6
+
+                Repeater {
+                    model: page.availableCategories
+
+                    AbstractButton {
+                        id: chip
+                        required property string modelData
+                        readonly property bool active: page.selectedCategory === modelData
+                        text: modelData
+                        implicitHeight: 34
+                        implicitWidth: chipLabel.implicitWidth + 24
+                        focusPolicy: Qt.TabFocus
+                        onClicked: page.selectedCategory = modelData
+
+                        background: Rectangle {
+                            radius: 17
+                            color: chip.active ? theme.blue : (chip.down ? theme.pressed : theme.card)
+                            border.width: chip.visualFocus ? 2 : 1
+                            border.color: chip.visualFocus ? theme.focusRing : (chip.active ? theme.blue : theme.divider)
+                        }
+
+                        contentItem: Label {
+                            id: chipLabel
+                            text: chip.text
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.pixelSize: theme.small
+                            font.weight: chip.active ? Font.DemiBold : Font.Medium
+                            color: chip.active ? "#ffffff" : theme.text
+                        }
+                    }
+                }
             }
         }
 
@@ -62,12 +123,12 @@ Item {
             Grid {
                 id: grid
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: page.hero ? Math.max(0, (scroller.height - implicitHeight) / 2) : 8
+                y: page.hero ? Math.max(0, (scroller.height - implicitHeight) / 2) : 6
                 columns: page.columns
-                spacing: 20
+                spacing: 16
 
                 Repeater {
-                    model: app.modules
+                    model: page.visibleModules
                     ModuleCard {
                         objectName: "card_" + modelData.id
                         module: modelData

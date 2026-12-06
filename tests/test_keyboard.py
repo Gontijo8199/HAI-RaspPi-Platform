@@ -29,22 +29,22 @@ async def test_tocar_no_editor_abre_o_teclado_e_a_tela_encolhe(make_app):
     app = await open_chat(make_app)
     window = app.window
     stack = find(window, "stack")
-    assert stack.height() == window.height()
+    assert stack.y() + stack.height() == window.height()
 
     click(window, find(window, "editor"))
     await until(lambda: QGuiApplication.inputMethod().isVisible())
     await pump(0.3)
     panel = find(window, "inputPanel")
     assert panel.property("active") is True
-    # O teclado tem altura de verdade (já houve um laço de layout que a zerava).
     assert 200 <= panel.height() <= window.height() * 0.5
-    assert stack.height() == window.height() - panel.height()
-    # O histórico vira uma prévia do fim da conversa, e o editor continua visível.
+    assert stack.y() + stack.height() == window.height() - panel.height()
     assert find(window, "historyBar") is not None
     history = find(window, "history")
     assert history is not None and 30 <= history.height() <= 132
     composer = find(window, "composer")
-    assert composer.mapToScene(composer.boundingRect().bottomLeft()).y() <= stack.height()
+    assert (
+        composer.mapToScene(composer.boundingRect().bottomLeft()).y() <= stack.y() + stack.height()
+    )
 
 
 async def test_tecla_da_tela_escreve_no_editor_sem_virar_teclado_fisico(make_app):
@@ -125,17 +125,17 @@ async def test_desligar_no_menu_mais_libera_a_tela_e_ligar_abre_o_teclado(make_a
     click(window, find(window, "keyboardItem"))  # desliga
     await pump(0.4)
     assert app.controller.property("keyboardEnabled") is False
-    assert stack.height() == window.height()  # teclado físico: a tela inteira
+    assert stack.y() + stack.height() == window.height()
     assert find(window, "inputPanel") is None
 
     click(window, find(window, "moreButton"))
     await pump(0.3)
     assert "✓" not in find(window, "keyboardItem").property("text")
-    click(window, find(window, "keyboardItem"))  # liga de novo: abre na hora
+    click(window, find(window, "keyboardItem"))
     await until(lambda: find(window, "inputPanel") is not None)
     await pump(0.3)
     assert find(window, "editor").hasActiveFocus()
-    assert stack.height() < window.height()
+    assert stack.y() + stack.height() < window.height()
 
 
 async def test_sem_teclado_da_tela_o_painel_nem_carrega(make_app):

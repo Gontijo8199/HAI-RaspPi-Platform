@@ -57,6 +57,23 @@ _PRELOAD_DELAY_S = 1.0
 _SIGNAL_POLL_MS = 250
 
 
+_MODULE_CATEGORIES: dict[str, str] = {
+    "chat": "Linguagem",
+    "proxima_palavra": "Linguagem",
+    "treinar_imagem": "Visão",
+    "segmentar_imagem": "Visão",
+    "detectar_objetos": "Visão",
+    "gerar_imagem": "Visão",
+    "difusao": "Visão",
+    "escrita_manual": "Visão",
+    "peixe_lixo": "ML",
+    "arvore_decisao": "ML",
+    "reinforcement_learning": "Agentes",
+    "ferramentas_llm": "Agentes",
+    "contra_agente": "Agentes",
+}
+
+
 def short_reason(reason: str) -> str:
     """Primeira frase do motivo, sem o detalhe depois de ':' (cabe no cartão)."""
     return reason.split(":")[0].split(". ")[0].rstrip(".")
@@ -400,6 +417,7 @@ class App:
                     "id": module.id,
                     "title": module.title,
                     "summary": module.summary,
+                    "category": _MODULE_CATEGORIES.get(module.id, "Outros"),
                     "icon": QUrl.fromLocalFile(str(icon)).toString() if icon.exists() else "",
                     "reason": reason or "",
                     "shortReason": short_reason(reason) if reason else "",

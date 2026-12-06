@@ -10,17 +10,19 @@ from __future__ import annotations
 
 # Paleta. Contraste (WCAG 2.1 AA) conferido em tests/test_theme.py a partir de
 # CONTRAST_PAIRS: texto ≥ 4,5:1, contornos e indicadores de componente ≥ 3:1.
-BG = "#f6f7f9"
+BG = "#eef2f7"
 TEXT = "#0f172a"
 MUTED = "#475569"
 HINT = "#64748b"
 CARD = "#ffffff"
 BORDER = "#7c8899"
-DIVIDER = "#e2e8f0"
+DIVIDER = "#dce3ec"
 BLUE = "#1e3a5f"
 BLUE_DARK = "#152943"
+ACCENT_SOFT = "#dbe6f3"
 GREEN = "#0f766e"
 GREEN_DARK = "#115e59"
+AMBER = "#b45309"
 RED = "#b91c1c"
 RED_DARK = "#991b1b"
 FOCUS_RING = "#1e3a5f"
@@ -34,8 +36,12 @@ ERROR_FG = "#b91c1c"
 INFO_BG = "#f1f5f9"
 INFO_FG = "#1e3a5f"
 SHADE = "#990f172a"
+SHADOW = "#140f172a"
+CAT_VISION = "#1e3a5f"
+CAT_LANG = "#0f766e"
+CAT_ML = "#334155"
+CAT_AGENTS = "#9a3412"
 
-# (frente, fundo, mínimo) usados de fato na interface.
 CONTRAST_PAIRS: list[tuple[str, str, float]] = [
     (TEXT, BG, 4.5),
     (TEXT, CARD, 4.5),
@@ -47,13 +53,13 @@ CONTRAST_PAIRS: list[tuple[str, str, float]] = [
     (MUTED, AI_BUBBLE, 4.5),
     (MUTED, USER_BUBBLE, 4.5),
     (HINT, CARD, 4.5),
-    # Botão desabilitado: o WCAG isenta componentes inativos; 3:1 o mantém
-    # legível sem parecer que pede ação.
     (HINT, DISABLED_BG, 3.0),
+    (BLUE, ACCENT_SOFT, 4.5),
     ("#ffffff", BLUE, 4.5),
     ("#ffffff", BLUE_DARK, 4.5),
     ("#ffffff", GREEN, 4.5),
     ("#ffffff", GREEN_DARK, 4.5),
+    ("#ffffff", AMBER, 4.5),
     ("#ffffff", RED, 4.5),
     ("#ffffff", RED_DARK, 4.5),
     (ERROR_FG, ERROR_BG, 4.5),
@@ -66,8 +72,7 @@ CONTRAST_PAIRS: list[tuple[str, str, float]] = [
     (FOCUS_RING, CARD, 3.0),
 ]
 
-# Escala de fonte (px). "tiny" nunca para texto que o aluno precisa ler para agir.
-FONT_PX = {"title": 20, "button": 15, "body": 15, "small": 13, "tiny": 12, "mono": 14}
+FONT_PX = {"title": 21, "button": 15, "body": 15, "small": 13, "tiny": 12, "mono": 14}
 
 TOUCH_MIN = 48  # lado mínimo de um alvo de toque (px)
 

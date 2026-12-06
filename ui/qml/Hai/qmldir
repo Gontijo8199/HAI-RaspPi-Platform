@@ -1,5 +1,8 @@
 module Hai
+AppBar 1.0 AppBar.qml
 HaiButton 1.0 HaiButton.qml
+HaiEmptyState 1.0 HaiEmptyState.qml
+HaiPanel 1.0 HaiPanel.qml
 HaiSegmented 1.0 HaiSegmented.qml
 PageHeader 1.0 PageHeader.qml
 Toast 1.0 Toast.qml

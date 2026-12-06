@@ -34,7 +34,7 @@ async def test_pagina_carrega_e_mostra_missao_ferramentas_e_resposta(make_app):
         assert bottom.y() <= window.height() and bottom.x() <= window.width(), name
 
     docs = find(window, "toolDocs")
-    assert label(docs) == "📄 Documentos"
+    assert label(docs) == "Documentos"
     click(window, docs)
     await pump(0.05)
     assert app.page.toolDocs is True
@@ -56,4 +56,4 @@ async def test_pagina_carrega_e_mostra_missao_ferramentas_e_resposta(make_app):
     click(window, find(window, "toolDocs"))
     await pump(0.05)
     assert app.page.toolDocs is False
-    assert label(find(window, "toolDocs")) == "📄 Documentos"
+    assert label(find(window, "toolDocs")) == "Documentos"

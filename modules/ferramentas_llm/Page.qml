@@ -14,9 +14,9 @@ Item {
         { label: "Missão 3", name: "missionButton3" }
     ]
     readonly property var tools: [
-        { key: "docs", name: "toolDocs", label: "Documentos", glyph: "\uD83D\uDCC4" },
-        { key: "calc", name: "toolCalc", label: "Calculadora", glyph: "" },
-        { key: "agenda", name: "toolAgenda", label: "Agenda", glyph: "" }
+        { key: "docs", name: "toolDocs", label: "Documentos" },
+        { key: "calc", name: "toolCalc", label: "Calculadora" },
+        { key: "agenda", name: "toolAgenda", label: "Agenda" }
     ]
 
     function toolActive(key) {
@@ -44,6 +44,7 @@ Item {
         PageHeader {
             Layout.fillWidth: true
             title: page.controller ? page.controller.title : ""
+            busy: page.controller ? page.controller.busy : false
             onBack: page.controller.back()
         }
 
@@ -76,9 +77,7 @@ Item {
                     leftPadding: 14
                     rightPadding: 14
                     implicitWidth: Math.max(132, chipRow.implicitWidth + 28)
-                    text: (chip.active ? "✓ " : "")
-                          + (chip.modelData.glyph ? chip.modelData.glyph + " " : "")
-                          + chip.modelData.label
+                    text: (chip.active ? "✓ " : "") + chip.modelData.label
                     enabled: page.controller && !page.controller.busy
                     onClicked: page.controller.toggleTool(chip.modelData.key)
 

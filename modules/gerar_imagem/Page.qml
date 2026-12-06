@@ -27,6 +27,7 @@ Item {
         PageHeader {
             Layout.fillWidth: true
             title: page.controller ? page.controller.title : ""
+            busy: page.controller ? page.controller.busy : false
             onBack: page.controller.back()
 
             HaiButton {
@@ -50,12 +51,15 @@ Item {
             border.color: theme.divider
             clip: true
 
-            Label {
+            HaiEmptyState {
                 anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 380)
                 visible: !result.visible
-                text: page.controller && page.controller.busy ? "Desenhando…" : "A imagem gerada aparece aqui"
-                font.pixelSize: theme.body
-                color: theme.hint
+                glyph: page.controller && page.controller.busy ? "…" : "◇"
+                title: page.controller && page.controller.busy ? "Gerando imagem…" : "Nenhuma imagem ainda"
+                hint: page.controller && page.controller.busy
+                    ? "Aguarde alguns segundos enquanto o modelo cria a cena."
+                    : "Descreva o que deseja criar no campo abaixo e toque em Gerar."
             }
 
             Image {

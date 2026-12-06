@@ -68,6 +68,7 @@ Item {
         PageHeader {
             Layout.fillWidth: true
             title: page.controller ? page.controller.title : ""
+            busy: page.controller ? page.controller.busy : false
             onBack: page.controller.back()
 
             HaiButton {
