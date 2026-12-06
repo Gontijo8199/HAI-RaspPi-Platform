@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 
 from modules.escrita_manual.classifier import MODEL_PATH, DigitClassifier, _download
-from modules.escrita_manual.logic import GRID_SIZE, paint_stroke
+from modules.escrita_manual.logic import CANVAS_SIZE, paint_stroke
 
 
 def _draw(digit: int) -> np.ndarray:
-    grid = np.zeros((GRID_SIZE, GRID_SIZE), dtype=np.float32)
+    grid = np.zeros((CANVAS_SIZE, CANVAS_SIZE), dtype=np.float32)
 
     def line(points):
         for (x0, y0), (x1, y1) in zip(points, points[1:]):

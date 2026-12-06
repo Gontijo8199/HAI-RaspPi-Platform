@@ -7,8 +7,9 @@ vencedor em verde.
 
 ## Como funciona
 
-- `logic.py`: mantém a grade de 28×28 que é a entrada da rede. `paint_stroke`
-  pinta um segmento suave e grosso (bom para o dedo no Raspberry Pi) e
+- `logic.py`: mantém o quadro de desenho em `CANVAS_SIZE×CANVAS_SIZE` (140×140)
+  e reduz para 28×28 por média de bloco antes de prever. `paint_stroke` pinta um
+  segmento suave em cápsula, com pincel proporcional ao tamanho do quadro, e
   `preprocess_mnist` repete o preparo do dataset: recorta o dígito, encaixa em
   20×20 preservando a proporção, centraliza pelo centro de massa em 28×28,
   suaviza e normaliza `[0, 1]`.
@@ -17,7 +18,8 @@ vencedor em verde.
 - `controller.py` (`HandwritingController`): recebe os traços do quadro, roda a
   previsão em segundo plano ao soltar o dedo e expõe à tela `predictedDigit`,
   `predictedConfidence`, `hasInk`, `showGrid`, `status`, `error`,
-  `probabilities` e `pixels` (a grade 28×28 achatada).
+  `probabilities`, `pixels` (o quadro grande achatado) e `gridPixels` (a versão
+  reduzida 28×28).
 - `module.py` (`HandwritingModule`): carrega o modelo na primeira previsão, em
   thread, e o mantém entre as entradas.
 
@@ -34,9 +36,10 @@ funciona, mas ao soltar o primeiro traço aparece o comando acima na tela.
 
 ## Grade 28×28
 
-O botão **Ver grade 28×28** desenha as linhas da grade exatamente como a rede
-enxerga: cada célula é um pixel da entrada. O traço é convertido para os 784
-números que o modelo recebe, com a mesma centralização do MNIST.
+No modo normal o quadro mostra o desenho em alta resolução (traço liso). O
+botão **Ver grade 28×28** troca para a imagem reduzida que vai para a rede:
+cada célula é a média de um bloco 5×5 do quadro e corresponde a um dos 784
+números que o modelo recebe (já com o pincel suavizado no tamanho certo).
 
 ## Privacidade
 

@@ -1,8 +1,9 @@
 """
 Estado e ações da tela "Ler escrita manual" (Page.qml só lê e chama isto).
 
-A grade 28×28 é a entrada da rede: o controller pinta os traços nela, roda a
-previsão em segundo plano ao terminar o traço e expõe `pixels` para a tela.
+O quadro tem CANVAS_SIZE×CANVAS_SIZE pixels, onde o controller pinta os traços;
+a cada previsão ele reduz para 28×28 (a entrada da rede) e roda o modelo em
+segundo plano. `pixels` é o quadro grande e `gridPixels` a versão 28×28.
 """
 
 from __future__ import annotations
@@ -15,7 +16,12 @@ import numpy as np
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from modules.escrita_manual.classifier import DigitModelError
-from modules.escrita_manual.logic import GRID_SIZE, format_predictions, paint_stroke
+from modules.escrita_manual.logic import (
+    CANVAS_SIZE,
+    downsample,
+    format_predictions,
+    paint_stroke,
+)
 from ui.models import ListModel
 
 logger = logging.getLogger(__name__)
@@ -36,7 +42,7 @@ class HandwritingController(QObject):
         self._go_back = go_back
         self._get_classifier = get_classifier
         self._spawn = spawn
-        self._grid = np.zeros((GRID_SIZE, GRID_SIZE), dtype=np.float32)
+        self._grid = np.zeros((CANVAS_SIZE, CANVAS_SIZE), dtype=np.float32)
         self._probabilities = ListModel(["digit", "confidence", "winner"], self)
         self._predicted_digit = ""
         self._predicted_confidence = 0.0
@@ -75,6 +81,9 @@ class HandwritingController(QObject):
     def _get_pixels(self) -> list[float]:
         return self._grid.reshape(-1).tolist()
 
+    def _get_grid_pixels(self) -> list[float]:
+        return downsample(self._grid).reshape(-1).tolist()
+
     title = Property(str, _get_title, constant=True)
     predictedDigit = Property(str, _get_predicted_digit, notify=changed)
     predictedConfidence = Property(float, _get_predicted_confidence, notify=changed)
@@ -84,6 +93,7 @@ class HandwritingController(QObject):
     error = Property(bool, _get_error, notify=changed)
     probabilities = Property(QObject, _get_probabilities, constant=True)
     pixels = Property("QVariantList", _get_pixels, notify=changed)
+    gridPixels = Property("QVariantList", _get_grid_pixels, notify=changed)
 
     @Slot(float, float, float, float)
     def drawStroke(self, x0: float, y0: float, x1: float, y1: float) -> None:

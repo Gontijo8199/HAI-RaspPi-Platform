@@ -1,8 +1,10 @@
 """
-Regra do módulo "Ler escrita manual": grade 28×28, traço e pré-processamento.
+Regra do módulo "Ler escrita manual": tela de alta resolução, downsample para a
+grade 28×28 da rede, traço e pré-processamento.
 
-Sem Qt: o controller pinta os traços do dedo ou do mouse na mesma grade que a
-rede MNIST enxerga, e o classificador recebe o dígito centralizado e suavizado.
+Sem Qt: o controller pinta os traços do dedo ou do mouse num quadro
+CANVAS_SIZE×CANVAS_SIZE (liso, sem blocos visíveis) e a imagem é reduzida para
+28×28 — a mesma grade que a rede MNIST enxerga — antes da previsão.
 """
 
 from __future__ import annotations
@@ -10,8 +12,10 @@ from __future__ import annotations
 import numpy as np
 
 GRID_SIZE = 28
+CANVAS_SIZE = 140
 BOX_SIZE = 20
 INK_THRESHOLD = 0.05
+BRUSH_RATIO = 0.05
 
 
 def softmax(logits: np.ndarray) -> np.ndarray:
@@ -28,21 +32,61 @@ def paint_stroke(
     y0: float,
     x1: float,
     y1: float,
-    radius: float = 1.6,
+    radius: float | None = None,
 ) -> None:
-    """Pinta um segmento suave na grade, com coordenadas normalizadas em [0, 1]."""
+    """Pinta um segmento suave na grade, com coordenadas normalizadas em [0, 1].
+
+    O pincel é um círculo achatado em cápsula ao longo do segmento, com borda
+    suave; o raio padrão acompanha o tamanho da grade, então o traço fica liso
+    tanto em 28×28 quanto no quadro grande.
+    """
     size = grid.shape[0]
-    length = np.hypot(x1 - x0, y1 - y0) * size
-    steps = max(1, int(np.ceil(length * 2)))
-    for t in np.linspace(0.0, 1.0, steps + 1):
-        x = (x0 + (x1 - x0) * t) * (size - 1)
-        y = (y0 + (y1 - y0) * t) * (size - 1)
-        _paint_dot(grid, x, y, radius)
+    if radius is None:
+        radius = max(1.0, size * BRUSH_RATIO)
+
+    ax = x0 * (size - 1)
+    ay = y0 * (size - 1)
+    bx = x1 * (size - 1)
+    by = y1 * (size - 1)
+    left = max(0, int(np.floor(min(ax, bx) - radius)))
+    right = min(size, int(np.ceil(max(ax, bx) + radius)) + 1)
+    top = max(0, int(np.floor(min(ay, by) - radius)))
+    bottom = min(size, int(np.ceil(max(ay, by) + radius)) + 1)
+    if left >= right or top >= bottom:
+        return
+
+    ys = np.arange(top, bottom, dtype=np.float32)[:, np.newaxis] - ay
+    xs = np.arange(left, right, dtype=np.float32)[np.newaxis, :] - ax
+    dx = bx - ax
+    dy = by - ay
+    length_sq = dx * dx + dy * dy
+    if length_sq > 0.0:
+        t = np.clip((xs * dx + ys * dy) / length_sq, 0.0, 1.0)
+        px = xs - t * dx
+        py = ys - t * dy
+    else:
+        px = xs
+        py = ys
+    weights = np.clip(1.0 - (px * px + py * py) / (radius * radius), 0.0, 1.0)
+    np.maximum(grid[top:bottom, left:right], weights, out=grid[top:bottom, left:right])
+
+
+def downsample(grid: np.ndarray, size: int = GRID_SIZE) -> np.ndarray:
+    """Reduz a grade para `size`×`size` pela média de cada bloco de pixels."""
+    image = np.asarray(grid, dtype=np.float32)
+    height, width = image.shape
+    if (height, width) == (size, size):
+        return image.copy()
+    if height % size == 0 and width % size == 0:
+        block_h = height // size
+        block_w = width // size
+        return image.reshape(size, block_h, size, block_w).mean(axis=(1, 3))
+    return _resize(image, size, size)
 
 
 def preprocess_mnist(grid: np.ndarray) -> np.ndarray:
     """Dígito centralizado em 28×28, no formato (1, 1, 28, 28) float32 do MNIST."""
-    image = _crop(np.asarray(grid, dtype=np.float32))
+    image = _crop(downsample(grid))
     if image is None:
         return np.zeros((1, 1, GRID_SIZE, GRID_SIZE), dtype=np.float32)
 
@@ -73,24 +117,6 @@ def format_predictions(probs: np.ndarray) -> list[dict[str, object]]:
         {"digit": str(digit), "confidence": float(value), "winner": digit == best}
         for digit, value in enumerate(values)
     ]
-
-
-def _paint_dot(grid: np.ndarray, x: float, y: float, radius: float) -> None:
-    size = grid.shape[0]
-    left = max(0, int(np.floor(x - radius)))
-    right = min(size, int(np.ceil(x + radius)) + 1)
-    top = max(0, int(np.floor(y - radius)))
-    bottom = min(size, int(np.ceil(y + radius)) + 1)
-    if left >= right or top >= bottom:
-        return
-    ys = np.arange(top, bottom, dtype=np.float32) - y
-    xs = np.arange(left, right, dtype=np.float32) - x
-    weights = 1.0 - (ys[:, np.newaxis] ** 2 + xs[np.newaxis, :] ** 2) / (radius * radius)
-    np.maximum(
-        grid[top:bottom, left:right],
-        np.clip(weights, 0.0, 1.0),
-        out=grid[top:bottom, left:right],
-    )
 
 
 def _crop(grid: np.ndarray) -> np.ndarray | None:

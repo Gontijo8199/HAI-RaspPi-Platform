@@ -1,9 +1,11 @@
-"""Lógica do módulo Ler escrita manual: traço, pré-processamento e previsões."""
+"""Lógica do módulo Ler escrita manual: traço, downsample, pré-processamento e previsões."""
 
 import numpy as np
 
 from modules.escrita_manual.logic import (
+    CANVAS_SIZE,
     GRID_SIZE,
+    downsample,
     format_predictions,
     paint_stroke,
     preprocess_mnist,
@@ -11,35 +13,75 @@ from modules.escrita_manual.logic import (
 )
 
 
+def test_quadro_desenhado_tem_mais_pixels_que_a_grade_da_rede():
+    assert CANVAS_SIZE == 5 * GRID_SIZE
+    assert CANVAS_SIZE * CANVAS_SIZE >= 16 * GRID_SIZE * GRID_SIZE
+
+
 def test_paint_stroke_pinta_um_segmento_grosso_e_suave():
-    grid = np.zeros((GRID_SIZE, GRID_SIZE), dtype=np.float32)
+    grid = np.zeros((CANVAS_SIZE, CANVAS_SIZE), dtype=np.float32)
     paint_stroke(grid, 0.2, 0.5, 0.8, 0.5)
 
     assert grid.max() > 0.8
     assert grid[0, 0] == 0.0
-    middle = int(round(0.5 * (GRID_SIZE - 1)))
-    assert grid[middle, 6:23].sum() > 5
+    middle = int(round(0.5 * (CANVAS_SIZE - 1)))
+    assert grid[middle, 30:110].sum() > 40
     assert ((grid > 0.0) & (grid < 1.0)).any()
 
 
 def test_paint_stroke_de_um_toque_pinta_um_ponto():
-    grid = np.zeros((GRID_SIZE, GRID_SIZE), dtype=np.float32)
+    grid = np.zeros((CANVAS_SIZE, CANVAS_SIZE), dtype=np.float32)
     paint_stroke(grid, 0.5, 0.5, 0.5, 0.5)
 
-    assert grid[14, 14] > 0.8
-    assert int((grid > 0.0).sum()) < 20
+    center = int(round(0.5 * (CANVAS_SIZE - 1)))
+    assert grid[center - 1 : center + 2, center - 1 : center + 2].max() > 0.8
+    occupied = int((grid > 0.0).sum())
+    assert 20 < occupied < 200
+
+
+def test_downsample_faz_media_de_cada_bloco_5x5():
+    grid = np.zeros((CANVAS_SIZE, CANVAS_SIZE), dtype=np.float32)
+    grid[:, :70] = 1.0
+
+    reduced = downsample(grid)
+
+    assert reduced.shape == (GRID_SIZE, GRID_SIZE)
+    assert reduced.dtype == np.float32
+    assert np.allclose(reduced[:, :14], 1.0)
+    assert np.allclose(reduced[:, 14:], 0.0)
+
+
+def test_downsample_de_uma_grade_28_nao_muda_nada():
+    grid = np.arange(GRID_SIZE * GRID_SIZE, dtype=np.float32).reshape(GRID_SIZE, GRID_SIZE)
+
+    reduced = downsample(grid)
+
+    assert reduced.shape == (GRID_SIZE, GRID_SIZE)
+    assert np.array_equal(reduced, grid)
+    assert reduced is not grid
 
 
 def test_preprocess_mnist_de_grade_vazia_nao_tem_tinta():
-    result = preprocess_mnist(np.zeros((GRID_SIZE, GRID_SIZE), dtype=np.float32))
+    result = preprocess_mnist(np.zeros((CANVAS_SIZE, CANVAS_SIZE), dtype=np.float32))
 
     assert result.shape == (1, 1, GRID_SIZE, GRID_SIZE)
     assert result.dtype == np.float32
     assert result.max() == 0.0
 
 
+def test_preprocess_mnist_reduz_o_quadro_antes_de_entregar_a_rede():
+    grid = np.zeros((CANVAS_SIZE, CANVAS_SIZE), dtype=np.float32)
+    paint_stroke(grid, 0.2, 0.5, 0.8, 0.5)
+
+    result = preprocess_mnist(grid)
+
+    assert result.shape == (1, 1, GRID_SIZE, GRID_SIZE)
+    assert result.max() == 1.0
+    assert np.allclose(result, preprocess_mnist(downsample(grid)))
+
+
 def test_preprocess_mnist_centraliza_digito_deslocado_no_canto():
-    grid = np.zeros((GRID_SIZE, GRID_SIZE), dtype=np.float32)
+    grid = np.zeros((CANVAS_SIZE, CANVAS_SIZE), dtype=np.float32)
     paint_stroke(grid, 0.08, 0.1, 0.08, 0.3)
 
     result = preprocess_mnist(grid)[0, 0]

@@ -6,6 +6,7 @@ import numpy as np
 
 from modules.escrita_manual.classifier import DigitModelError
 from modules.escrita_manual.controller import HandwritingController
+from modules.escrita_manual.logic import CANVAS_SIZE, GRID_SIZE
 
 
 class FakeClassifier:
@@ -13,9 +14,11 @@ class FakeClassifier:
         self.digit = digit
         self.error = error
         self.calls = 0
+        self.shapes = []
 
     def predict(self, grid):
         self.calls += 1
+        self.shapes.append(grid.shape)
         if self.error is not None:
             raise self.error
         probs = np.full(10, 0.01, dtype=np.float32)
@@ -50,18 +53,21 @@ async def test_desenhar_e_prever():
 
     assert not controller.hasInk
     assert controller.predictedDigit == ""
-    assert len(controller.pixels) == 28 * 28
+    assert len(controller.pixels) == CANVAS_SIZE * CANVAS_SIZE
+    assert len(controller.gridPixels) == GRID_SIZE * GRID_SIZE
     assert len(controller.probabilities.rows) == 10
 
     controller.drawStroke(0.5, 0.2, 0.5, 0.8)
     assert controller.hasInk
     assert max(controller.pixels) > 0.0
+    assert max(controller.gridPixels) > 0.0
 
     controller.finishStroke()
     assert controller.status == "Olhando o desenho…"
     await run(tasks)
 
     assert classifier.calls == 1
+    assert classifier.shapes == [(CANVAS_SIZE, CANVAS_SIZE)]
     assert controller.predictedDigit == "7"
     assert np.isclose(controller.predictedConfidence, 0.91)
     assert not controller.error
@@ -103,6 +109,7 @@ async def test_limpar_volta_ao_estado_inicial():
     assert controller.predictedDigit == ""
     assert controller.predictedConfidence == 0.0
     assert max(controller.pixels) == 0.0
+    assert max(controller.gridPixels) == 0.0
     assert not controller.error
     assert controller.status == ""
     assert all(row["confidence"] == 0.0 for row in controller.probabilities.rows)
@@ -133,7 +140,8 @@ async def test_nao_preve_sem_tinta():
 
 class RowClassifier:
     def predict(self, grid):
-        digit = 7 if grid[21].sum() > 0.0 else 1
+        row = int(0.8 * (grid.shape[0] - 1))
+        digit = 7 if grid[row].sum() > 0.0 else 1
         probs = np.full(10, 0.01, dtype=np.float32)
         probs[digit] = 0.91
         return probs / probs.sum()

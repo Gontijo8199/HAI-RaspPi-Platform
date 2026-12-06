@@ -71,42 +71,71 @@ Item {
                             objectName: "drawCanvas"
                             anchors.fill: parent
                             anchors.margins: 2
-                            property var pixels: page.controller ? page.controller.pixels : []
+                            property var strokes: []
                             property bool gridOn: page.controller ? page.controller.showGrid : false
-                            onPixelsChanged: requestPaint()
+                            property bool hasInk: page.controller ? page.controller.hasInk : false
+                            readonly property int gridSize: 28
                             onGridOnChanged: requestPaint()
                             onWidthChanged: requestPaint()
                             onHeightChanged: requestPaint()
+                            onHasInkChanged: {
+                                if (!hasInk) {
+                                    strokes = []
+                                    requestPaint()
+                                }
+                            }
                             onPaint: {
                                 var ctx = getContext("2d")
-                                var size = 28
-                                var cell = Math.min(width, height) / size
-                                var ox = (width - cell * size) / 2
-                                var oy = (height - cell * size) / 2
                                 ctx.clearRect(0, 0, width, height)
                                 ctx.fillStyle = theme.card
                                 ctx.fillRect(0, 0, width, height)
+                                if (gridOn)
+                                    drawGrid(ctx)
+                                else
+                                    drawStrokes(ctx)
+                            }
+                            function drawStrokes(ctx) {
+                                var brush = Math.min(width, height) * 0.1
+                                ctx.strokeStyle = theme.text
+                                ctx.lineWidth = brush
+                                ctx.lineCap = "round"
+                                ctx.lineJoin = "round"
+                                ctx.beginPath()
+                                for (var i = 0; i < strokes.length; i++) {
+                                    var stroke = strokes[i]
+                                    var x0 = stroke.x0 * width
+                                    var y0 = stroke.y0 * height
+                                    var x1 = stroke.x1 * width
+                                    var y1 = stroke.y1 * height
+                                    ctx.moveTo(x0, y0)
+                                    ctx.lineTo(x0 === x1 && y0 === y1 ? x1 + 0.01 : x1, y1)
+                                }
+                                ctx.stroke()
+                            }
+                            function drawGrid(ctx) {
+                                var pixels = page.controller ? page.controller.gridPixels : []
+                                var cell = Math.min(width, height) / gridSize
+                                var ox = (width - cell * gridSize) / 2
+                                var oy = (height - cell * gridSize) / 2
                                 ctx.fillStyle = theme.text
                                 for (var i = 0; i < pixels.length; i++) {
                                     var value = pixels[i]
                                     if (value > 0.01) {
                                         ctx.globalAlpha = value
-                                        ctx.fillRect(ox + (i % size) * cell, oy + Math.floor(i / size) * cell, cell + 0.5, cell + 0.5)
+                                        ctx.fillRect(ox + (i % gridSize) * cell, oy + Math.floor(i / gridSize) * cell, cell + 0.5, cell + 0.5)
                                     }
                                 }
                                 ctx.globalAlpha = 1
-                                if (gridOn) {
-                                    ctx.strokeStyle = theme.border
-                                    ctx.lineWidth = 1
-                                    ctx.beginPath()
-                                    for (var g = 0; g <= size; g++) {
-                                        ctx.moveTo(ox + g * cell, oy)
-                                        ctx.lineTo(ox + g * cell, oy + size * cell)
-                                        ctx.moveTo(ox, oy + g * cell)
-                                        ctx.lineTo(ox + size * cell, oy + g * cell)
-                                    }
-                                    ctx.stroke()
+                                ctx.strokeStyle = theme.border
+                                ctx.lineWidth = 1
+                                ctx.beginPath()
+                                for (var g = 0; g <= gridSize; g++) {
+                                    ctx.moveTo(ox + g * cell, oy)
+                                    ctx.lineTo(ox + g * cell, oy + gridSize * cell)
+                                    ctx.moveTo(ox, oy + g * cell)
+                                    ctx.lineTo(ox + gridSize * cell, oy + g * cell)
                                 }
+                                ctx.stroke()
                             }
                         }
 
@@ -119,17 +148,22 @@ Item {
                             property real lastY: 0
                             function nx(value) { return Math.max(0, Math.min(1, value / width)) }
                             function ny(value) { return Math.max(0, Math.min(1, value / height)) }
+                            function addStroke(x0, y0, x1, y1) {
+                                page.controller.drawStroke(x0, y0, x1, y1)
+                                canvas.strokes.push({ x0: x0, y0: y0, x1: x1, y1: y1 })
+                                canvas.requestPaint()
+                            }
                             onPressed: {
                                 lastX = nx(mouseX)
                                 lastY = ny(mouseY)
-                                page.controller.drawStroke(lastX, lastY, lastX, lastY)
+                                addStroke(lastX, lastY, lastX, lastY)
                             }
                             onPositionChanged: {
                                 if (!pressed)
                                     return
                                 var x = nx(mouseX)
                                 var y = ny(mouseY)
-                                page.controller.drawStroke(lastX, lastY, x, y)
+                                addStroke(lastX, lastY, x, y)
                                 lastX = x
                                 lastY = y
                             }

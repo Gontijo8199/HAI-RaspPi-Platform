@@ -1,11 +1,12 @@
-"""Tela do módulo Ler escrita manual: cartão de previsão e botão Limpar."""
+"""Tela do módulo Ler escrita manual: cartão de previsão, botão Limpar e grade."""
 
 import asyncio
 
 import numpy as np
-from qthelpers import items, pump
+from qthelpers import click, items, pump
 
 from modules.escrita_manual.classifier import DigitModelError
+from modules.escrita_manual.logic import CANVAS_SIZE, GRID_SIZE
 from modules.escrita_manual.module import HandwritingModule
 
 
@@ -89,3 +90,26 @@ async def test_cartao_mostra_erro_do_modelo(make_app):
     assert hint.isVisible()
     assert hint.property("text") == str(error)
     assert not item(window, "predictedConfidence").isVisible()
+
+
+async def test_botao_ver_grade_alterna_para_a_versao_28x28(make_app):
+    app, _ = await open_page(make_app, FakeClassifier())
+    page = app.page
+    window = app.window
+    canvas = item(window, "drawCanvas")
+
+    page.drawStroke(0.5, 0.2, 0.5, 0.8)
+    assert len(page.pixels) == CANVAS_SIZE * CANVAS_SIZE
+    assert len(page.gridPixels) == GRID_SIZE * GRID_SIZE
+    assert max(page.gridPixels) > 0.0
+    assert not canvas.property("gridOn")
+
+    click(window, item(window, "gridToggleButton"))
+    await pump(0.05)
+    assert page.showGrid
+    assert canvas.property("gridOn")
+
+    click(window, item(window, "gridToggleButton"))
+    await pump(0.05)
+    assert not page.showGrid
+    assert not canvas.property("gridOn")
