@@ -47,7 +47,7 @@ Item {
                     objectName: "presetIdeal"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 44
-                    text: "🏆 Ideal"
+                    text: "Ideal"
                     textSize: theme.small
                     kind: "primary"
                     onClicked: page.controller.applyPreset("Objetivo ideal")
@@ -56,7 +56,7 @@ Item {
                     objectName: "presetWander"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 44
-                    text: "🌀 Só passear"
+                    text: "Só passear"
                     textSize: theme.small
                     kind: "secondary"
                     onClicked: page.controller.applyPreset("Só passear (ruim)")
@@ -65,7 +65,7 @@ Item {
                     objectName: "presetNofear"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 44
-                    text: "👻 Sem medo"
+                    text: "Sem medo"
                     textSize: theme.small
                     kind: "secondary"
                     onClicked: page.controller.applyPreset("Sem medo do fantasma")
@@ -84,7 +84,7 @@ Item {
                     objectName: "rewardCoin"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 36
-                    text: (page.controller && page.controller.rewardCoin ? "✓ " : "  ") + "Moeda +10"
+                    text: (page.controller && page.controller.rewardCoin ? "[x] " : "[ ] ") + "Moeda +10"
                     kind: page.controller && page.controller.rewardCoin ? "primary" : "secondary"
                     textSize: theme.tiny
                     onClicked: page.controller.toggleReward("coin")
@@ -93,7 +93,7 @@ Item {
                     objectName: "rewardGhost"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 36
-                    text: (page.controller && page.controller.rewardGhost ? "✓ " : "  ") + "Fantasma -30"
+                    text: (page.controller && page.controller.rewardGhost ? "[x] " : "[ ] ") + "Fantasma -30"
                     kind: page.controller && page.controller.rewardGhost ? "primary" : "secondary"
                     textSize: theme.tiny
                     onClicked: page.controller.toggleReward("ghost")
@@ -102,7 +102,7 @@ Item {
                     objectName: "rewardStep"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 36
-                    text: (page.controller && page.controller.rewardStep ? "✓ " : "  ") + "Passo -1"
+                    text: (page.controller && page.controller.rewardStep ? "[x] " : "[ ] ") + "Passo -1"
                     kind: page.controller && page.controller.rewardStep ? "primary" : "secondary"
                     textSize: theme.tiny
                     onClicked: page.controller.toggleReward("step_cost")
@@ -111,7 +111,7 @@ Item {
                     objectName: "rewardWander"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 36
-                    text: (page.controller && page.controller.rewardWander ? "✓ " : "  ") + "Passear +4"
+                    text: (page.controller && page.controller.rewardWander ? "[x] " : "[ ] ") + "Passear +4"
                     kind: page.controller && page.controller.rewardWander ? "primary" : "secondary"
                     textSize: theme.tiny
                     onClicked: page.controller.toggleReward("wander")
@@ -120,7 +120,7 @@ Item {
                     objectName: "rewardWall"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 36
-                    text: (page.controller && page.controller.rewardWall ? "✓ " : "  ") + "Parede -5"
+                    text: (page.controller && page.controller.rewardWall ? "[x] " : "[ ] ") + "Parede -5"
                     kind: page.controller && page.controller.rewardWall ? "primary" : "secondary"
                     textSize: theme.tiny
                     onClicked: page.controller.toggleReward("wall_penalty")
@@ -253,14 +253,14 @@ Item {
                         }
 
                         var ghosts = grid.ghosts || []
-                        var ghostColors = ["#F87171", "#C084FC"]
+                        var ghostKinds = grid.ghostKinds || []
                         for (i = 0; i < ghosts.length; i++) {
                             drawGhost(
                                 ctx,
                                 ox + (ghosts[i][1] + 0.5) * cell,
                                 oy + (ghosts[i][0] + 0.5) * cell,
                                 cell * 0.3,
-                                ghostColors[i % ghostColors.length]
+                                ghostKinds[i] === "purple" ? "#C084FC" : "#F87171"
                             )
                         }
 
@@ -333,6 +333,30 @@ Item {
                     spacing: 6
 
                     HaiButton {
+                        objectName: "difficultyNormal"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 38
+                        text: "Normal"
+                        textSize: theme.small
+                        kind: page.controller && page.controller.difficulty === "normal" ? "primary" : "secondary"
+                        onClicked: page.controller.setDifficulty("normal")
+                    }
+                    HaiButton {
+                        objectName: "difficultyHard"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 38
+                        text: "Difícil"
+                        textSize: theme.small
+                        kind: page.controller && page.controller.difficulty === "hard" ? "primary" : "secondary"
+                        onClicked: page.controller.setDifficulty("hard")
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    HaiButton {
                         objectName: "train50Button"
                         Layout.fillWidth: true
                         Layout.preferredHeight: 44
@@ -344,10 +368,10 @@ Item {
                         objectName: "train200Button"
                         Layout.fillWidth: true
                         Layout.preferredHeight: 44
-                        text: "+200 ep"
+                        text: page.controller && page.controller.difficulty === "hard" ? "+500 ep" : "+200 ep"
                         kind: "secondary"
                         textSize: theme.small
-                        onClicked: page.controller.trainEpisodes(200)
+                        onClicked: page.controller.trainEpisodes(page.controller && page.controller.difficulty === "hard" ? 500 : 200)
                     }
                 }
 
@@ -355,7 +379,7 @@ Item {
                     objectName: "playButton"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 48
-                    text: page.controller && page.controller.playing ? "⏸ Pausar" : "▶ Assistir"
+                    text: page.controller && page.controller.playing ? "Pausar" : "Assistir"
                     kind: page.controller && page.controller.playing ? "danger" : "success"
                     onClicked: page.controller.togglePlay()
                 }
@@ -388,7 +412,7 @@ Item {
                     objectName: "arrowsButton"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 40
-                    text: (page.controller && page.controller.showArrows ? "✓ " : "") + "Setas"
+                    text: (page.controller && page.controller.showArrows ? "[x] " : "[ ] ") + "Setas"
                     kind: page.controller && page.controller.showArrows ? "primary" : "secondary"
                     textSize: theme.small
                     onClicked: page.controller.toggleArrows()

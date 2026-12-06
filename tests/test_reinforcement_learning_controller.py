@@ -111,6 +111,53 @@ def test_setas_alternam_para_a_tela():
     c.close()
 
 
+def test_dificuldade_dificil_usa_mapa_maior_e_reseta_o_treino():
+    c = make()
+    assert c.difficulty == "normal"
+    c.trainEpisodes(10)
+    c.setDifficulty("hard")
+    assert c.difficulty == "hard"
+    assert c.episodes == 0
+    assert c.gridData["rows"] == 10 and c.gridData["cols"] == 13
+    assert len(c.gridData["coins"]) == 4
+    assert len(c.gridData["ghosts"]) == 3
+    assert "Difícil" in c.insight
+    c.close()
+
+
+def test_voltar_para_normal_restaura_o_mapa_original_e_reseta():
+    c = make()
+    c.setDifficulty("hard")
+    c.trainEpisodes(10)
+    c.setDifficulty("normal")
+    assert c.difficulty == "normal"
+    assert c.episodes == 0
+    assert c.gridData["rows"] == 7 and c.gridData["cols"] == 9
+    assert len(c.gridData["coins"]) == 3
+    assert len(c.gridData["ghosts"]) == 2
+    c.close()
+
+
+def test_dificuldade_invalida_e_ignorada_e_mesmo_modo_nao_reseta():
+    c = make()
+    c.setDifficulty("impossivel")
+    assert c.difficulty == "normal"
+    c.trainEpisodes(10)
+    c.setDifficulty("normal")
+    assert c.difficulty == "normal"
+    assert c.episodes == 10
+    c.close()
+
+
+def test_treino_dificil_aprende_a_vencer_no_controller():
+    c = make()
+    c.setDifficulty("hard")
+    c.trainEpisodes(1200)
+    assert c.episodes == 1200
+    assert c.winRate >= 55
+    c.close()
+
+
 def test_back_volta_ao_menu_e_close_ignora_slots(qapp):
     calls = []
     c = RLController("Aprendizado", lambda: calls.append(True))

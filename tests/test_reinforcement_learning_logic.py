@@ -7,6 +7,11 @@ from modules.reinforcement_learning.logic import (
     COINS,
     COLS,
     GHOST_ROUTES,
+    HARD_COINS,
+    HARD_COLS,
+    HARD_PATROL,
+    HARD_ROWS,
+    HARD_START,
     ROWS,
     START,
     PacManQLearner,
@@ -15,6 +20,22 @@ from modules.reinforcement_learning.logic import (
 )
 
 GHOST_CELLS = {cell for route in GHOST_ROUTES for cell in route}
+
+
+def hard_reachable(avoid=frozenset()):
+    agent = PacManQLearner("hard")
+    walls = agent.maze.walls
+    seen = {HARD_START}
+    queue = deque([HARD_START])
+    while queue:
+        row, col = queue.popleft()
+        for dr, dc in ACTIONS:
+            cell = (row + dr, col + dc)
+            if cell in seen or walls[cell[0]][cell[1]] or cell in avoid:
+                continue
+            seen.add(cell)
+            queue.append(cell)
+    return seen
 
 
 def shortest_path(target, avoid_ghost=False):
@@ -179,3 +200,70 @@ def test_fantasma_de_patrulha_muda_de_casa():
     agent.step_demo()
     after = agent.snapshot()["ghosts"][1]
     assert before != after
+
+
+def test_modo_dificil_tem_labirinto_maior_mais_moedas_e_fantasmas():
+    agent = PacManQLearner("hard")
+    data = agent.snapshot()
+    assert (HARD_ROWS, HARD_COLS) == (10, 13)
+    assert data["rows"] == HARD_ROWS and data["cols"] == HARD_COLS
+    assert HARD_ROWS > ROWS and HARD_COLS > COLS
+    assert HARD_START not in HARD_COINS
+    assert len(HARD_COINS) == 4 > len(COINS)
+    assert all(not agent.maze.walls[row][col] for row, col in HARD_COINS)
+    assert len(data["ghosts"]) == 3
+    assert data["ghostKinds"] == ["red", "red", "purple"]
+    assert data["total_coins"] == 4
+
+
+def test_mapa_dificil_tem_caminho_seguro_para_todas_as_moedas():
+    agent = PacManQLearner("hard")
+    blocked = {cell for route in agent.maze.ghost_routes for cell in route}
+    reachable = hard_reachable(blocked)
+    assert all(coin in reachable for coin in HARD_COINS)
+
+
+def test_fantasma_roxo_dificil_e_deterministico_e_percorre_muito():
+    first = PacManQLearner("hard")
+    second = PacManQLearner("hard")
+    route = first.maze.ghost_routes[-1]
+    assert route == HARD_PATROL == second.maze.ghost_routes[-1]
+    assert len(route) > 12
+    positions = [first.ghost_positions(step)[-1] for step in range(len(route))]
+    assert len(set(positions)) > 3
+    for step in range(len(route) * 2):
+        assert first.ghost_positions(step) == second.ghost_positions(step)
+        assert first.ghost_positions(step) == first.ghost_positions(step + len(route))
+    for cell, neighbor in zip(route, route[1:] + route[:1]):
+        assert abs(cell[0] - neighbor[0]) + abs(cell[1] - neighbor[1]) == 1
+    first.reset_demo()
+    second.reset_demo()
+    assert first.snapshot()["ghosts"] == second.snapshot()["ghosts"]
+
+
+def test_colisao_com_fantasma_mata_na_hora_no_modo_dificil():
+    agent = PacManQLearner("hard")
+    reward, row, col, mask, done, success, event = agent._move(*HARD_START, 0, 0, 0)
+    assert (row, col) == (3, 6)
+    assert done and not success and event == "ghost"
+    assert mask == 0 and reward <= -30
+    reward, row, col, mask, done, success, event = agent._move(1, 2, 0, 2, 0)
+    assert (row, col) == agent.ghost_positions(0)[-1]
+    assert done and not success and event == "ghost"
+
+
+def test_modo_dificil_sai_de_zero_e_aprende_a_vencer_depois_de_muito_treino():
+    agent = PacManQLearner("hard")
+    assert agent.episodes == 0
+    assert agent.summary()["win_rate"] == 0
+    agent.train_episodes(50)
+    assert agent.summary()["win_rate"] <= 25
+    agent.train_episodes(650)
+    assert agent.summary()["win_rate"] >= 60
+    agent.train_episodes(500)
+    assert agent.episodes == 1200
+    assert agent.summary()["win_rate"] >= 55
+    agent.epsilon = 0.05
+    agent.train_episodes(20)
+    assert agent.summary()["win_rate"] >= 90
+    assert agent.q.shape == (10, 13, 16, 4)

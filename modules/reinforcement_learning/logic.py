@@ -1,14 +1,15 @@
 """
-Q-Learning didático num labirinto 9×7: a criança muda a recompensa e vê o que a
-IA aprende.
+Q-Learning didático num labirinto: a criança muda a recompensa e vê o que a IA
+aprende.
 
 Sem Qt. O estado é a célula, o conjunto de moedas que ainda faltam e nenhuma
-informação escondida: o Q-table tem shape (7, 9, moedas, 4), então treinar
-centenas de episódios é instantâneo no Raspberry Pi. Há dois fantasmas: um fixo
-no atalho perigoso e outro em patrulha. Com "Evitar fantasma" ligado, encostar
-em qualquer um deles mata o episódio na hora (-30) e nunca conta como vitória.
-Com a recompensa desligada, o fantasma é só decoração e o agente atravessa o
-atalho, o que muda o comportamento de forma bem visível.
+informação escondida: o Q-table é `numpy` com shape (linhas, colunas, moedas, 4),
+então treinar centenas de episódios é instantâneo no Raspberry Pi. Há dois
+modos: o Normal é o labirinto 9×7 original, com dois fantasmas; o Difícil tem
+13×10, quatro moedas, dois fantasmas vermelhos parados e um roxo que percorre um
+trajeto pseudo-aleatório determinístico. Com "Evitar fantasma" ligado, encostar
+em qualquer fantasma mata o episódio na hora (-30). Sem a recompensa, o fantasma
+é só decoração e o agente atravessa o atalho.
 """
 
 from __future__ import annotations
@@ -44,9 +45,9 @@ STEP_COST = -1.0
 COIN_STATES = 1 << len(COINS)
 
 EVENT_MESSAGES = {
-    "win": "🎉 Pegou todas as moedas!",
-    "ghost": "💥 Pegou o fantasma!",
-    "timeout": "⏰ Tempo esgotado!",
+    "win": "Pegou todas as moedas!",
+    "ghost": "Pegou o fantasma!",
+    "timeout": "Tempo esgotado!",
 }
 
 _MAZE = (
@@ -59,6 +60,81 @@ _MAZE = (
     "#########",
 )
 WALLS = tuple(tuple(cell == "#" for cell in line) for line in _MAZE)
+
+HARD_ROWS = 10
+HARD_COLS = 13
+HARD_START = (4, 6)
+HARD_COINS = ((2, 2), (2, 10), (7, 2), (7, 10))
+HARD_MAX_STEPS = 80
+
+_HARD_MAZE = (
+    "#############",
+    "#...........#",
+    "#...........#",
+    "#.##.#.##...#",
+    "#...........#",
+    "#.##.#.##...#",
+    "#...........#",
+    "#...........#",
+    "#...........#",
+    "#############",
+)
+HARD_WALLS = tuple(tuple(cell == "#" for cell in line) for line in _HARD_MAZE)
+
+
+def _ring(rows: int, cols: int) -> tuple[tuple[int, int], ...]:
+    return (
+        tuple((1, col) for col in range(1, cols - 1))
+        + tuple((row, cols - 2) for row in range(2, rows - 1))
+        + tuple((rows - 2, col) for col in range(cols - 3, 0, -1))
+        + tuple((row, 1) for row in range(rows - 3, 1, -1))
+    )
+
+
+def _patrol(
+    ring: tuple[tuple[int, int], ...], length: int, seed: int
+) -> tuple[tuple[int, int], ...]:
+    rng = random.Random(seed)
+    steps = [1] * ((length + len(ring)) // 2) + [-1] * ((length - len(ring)) // 2)
+    rng.shuffle(steps)
+    index = 0
+    route = [ring[index]]
+    for delta in steps:
+        index = (index + delta) % len(ring)
+        route.append(ring[index])
+    return tuple(route[:-1])
+
+
+HARD_PATROL = _patrol(_ring(HARD_ROWS, HARD_COLS), 52, 17)
+HARD_GHOST_ROUTES = (
+    ((3, 6),),
+    ((5, 6),),
+    HARD_PATROL,
+)
+
+
+@dataclass(frozen=True)
+class Maze:
+    rows: int
+    cols: int
+    start: tuple[int, int]
+    coins: tuple[tuple[int, int], ...]
+    ghost_routes: tuple[tuple[tuple[int, int], ...], ...]
+    walls: tuple[tuple[bool, ...], ...]
+    max_steps: int
+
+
+NORMAL_MAZE = Maze(ROWS, COLS, START, COINS, GHOST_ROUTES, WALLS, MAX_STEPS)
+HARD_MAZE = Maze(
+    HARD_ROWS,
+    HARD_COLS,
+    HARD_START,
+    HARD_COINS,
+    HARD_GHOST_ROUTES,
+    HARD_WALLS,
+    HARD_MAX_STEPS,
+)
+MAZES = {"normal": NORMAL_MAZE, "hard": HARD_MAZE}
 
 
 @dataclass
@@ -80,15 +156,17 @@ def _manhattan(a: tuple[int, int], b: tuple[int, int]) -> int:
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
-def _coin_bit(cell: tuple[int, int]) -> int:
-    for index, coin in enumerate(COINS):
+def _coin_bit(cell: tuple[int, int], coins: tuple[tuple[int, int], ...]) -> int:
+    for index, coin in enumerate(coins):
         if cell == coin:
             return 1 << index
     return 0
 
 
-def _nearest_coin(cell: tuple[int, int], mask: int) -> tuple[int, int] | None:
-    remaining = [coin for index, coin in enumerate(COINS) if not mask & (1 << index)]
+def _nearest_coin(
+    cell: tuple[int, int], mask: int, coins: tuple[tuple[int, int], ...]
+) -> tuple[int, int] | None:
+    remaining = [coin for index, coin in enumerate(coins) if not mask & (1 << index)]
     if not remaining:
         return None
     return min(remaining, key=lambda coin: _manhattan(cell, coin))
@@ -97,22 +175,24 @@ def _nearest_coin(cell: tuple[int, int], mask: int) -> tuple[int, int] | None:
 class PacManQLearner:
     """Agente tabular que aprende a pegar todas as moedas desviando dos fantasmas."""
 
-    def __init__(self, epsilon: float = 0.3):
+    def __init__(self, difficulty: str = "normal", epsilon: float = 0.3):
+        self.difficulty = difficulty if difficulty in MAZES else "normal"
+        self.maze = MAZES[self.difficulty]
         self.rewards = RewardConfig()
         self.epsilon = epsilon
         self.reset()
 
     def reset(self) -> None:
-        self.q = np.zeros((ROWS, COLS, COIN_STATES, len(ACTIONS)))
+        self.q = np.zeros((self.maze.rows, self.maze.cols, 1 << len(self.maze.coins), len(ACTIONS)))
         self.episodes = 0
         self._rng = random.Random(SEED)
         self._recent: deque[tuple[float, bool, bool]] = deque(maxlen=20)
         self.reset_demo()
 
     def reset_demo(self) -> None:
-        self.demo_pos = START
+        self.demo_pos = self.maze.start
         self.demo_mask = 0
-        self.demo_trail: list[tuple[int, int]] = [START]
+        self.demo_trail: list[tuple[int, int]] = [self.maze.start]
         self.demo_done = False
         self.demo_steps = 0
         self.demo_reward = 0.0
@@ -122,6 +202,9 @@ class PacManQLearner:
     def train_episodes(self, count: int) -> None:
         for _ in range(max(0, int(count))):
             self._train_episode()
+
+    def ghost_positions(self, step: int) -> list[tuple[int, int]]:
+        return [route[step % len(route)] for route in self.maze.ghost_routes]
 
     def step_demo(self) -> dict:
         if self.demo_done:
@@ -142,7 +225,7 @@ class PacManQLearner:
             self.demo_trail.pop(0)
         if done:
             self.demo_done = True
-        elif self.demo_steps >= MAX_STEPS:
+        elif self.demo_steps >= self.maze.max_steps:
             self.demo_done = True
             self.demo_event = "timeout"
             self.demo_message = EVENT_MESSAGES["timeout"]
@@ -150,11 +233,11 @@ class PacManQLearner:
 
     def policy_grid(self) -> list[list[str]]:
         grid: list[list[str]] = []
-        for row in range(ROWS):
+        for row in range(self.maze.rows):
             line: list[str] = []
-            for col in range(COLS):
+            for col in range(self.maze.cols):
                 values = self.q[row, col, 0]
-                if is_wall(row, col) or not np.any(values):
+                if self.maze.walls[row][col] or not np.any(values):
                     line.append("")
                 else:
                     line.append(ARROWS[int(np.argmax(values))])
@@ -162,21 +245,25 @@ class PacManQLearner:
         return grid
 
     def snapshot(self) -> dict:
+        coins = self.maze.coins
         remaining = [
-            list(coin) for index, coin in enumerate(COINS) if not self.demo_mask & (1 << index)
+            list(coin) for index, coin in enumerate(coins) if not self.demo_mask & (1 << index)
         ]
         collected = [
-            list(coin) for index, coin in enumerate(COINS) if self.demo_mask & (1 << index)
+            list(coin) for index, coin in enumerate(coins) if self.demo_mask & (1 << index)
         ]
         return {
-            "rows": ROWS,
-            "cols": COLS,
-            "size": ROWS,
-            "walls": [[int(cell) for cell in row] for row in WALLS],
+            "rows": self.maze.rows,
+            "cols": self.maze.cols,
+            "size": self.maze.rows,
+            "walls": [[int(cell) for cell in row] for row in self.maze.walls],
             "agent": list(self.demo_pos),
             "coins": remaining,
             "collected": collected,
-            "ghosts": [list(route[self.demo_steps % len(route)]) for route in GHOST_ROUTES],
+            "ghosts": [list(cell) for cell in self.ghost_positions(self.demo_steps)],
+            "ghostKinds": [
+                "purple" if len(route) > 1 else "red" for route in self.maze.ghost_routes
+            ],
             "trail": [list(point) for point in self.demo_trail],
             "arrows": self.policy_grid(),
             "done": self.demo_done,
@@ -184,8 +271,8 @@ class PacManQLearner:
             "message": self.demo_message,
             "steps": self.demo_steps,
             "reward": round(self.demo_reward, 1),
-            "collected_count": len(COINS) - len(remaining),
-            "total_coins": len(COINS),
+            "collected_count": len(coins) - len(remaining),
+            "total_coins": len(coins),
         }
 
     def summary(self) -> dict:
@@ -207,11 +294,11 @@ class PacManQLearner:
         }
 
     def _train_episode(self) -> None:
-        row, col, mask = START[0], START[1], 0
+        row, col, mask = self.maze.start[0], self.maze.start[1], 0
         total = 0.0
         success = False
         event = "timeout"
-        for step in range(MAX_STEPS):
+        for step in range(self.maze.max_steps):
             action = self._choose_action(row, col, mask, explore=True)
             reward, next_row, next_col, next_mask, done, success, event = self._move(
                 row, col, mask, action, step
@@ -236,16 +323,16 @@ class PacManQLearner:
         dr, dc = ACTIONS[action]
         next_row, next_col = row + dr, col + dc
         reward = STEP_COST if self.rewards.step_cost else 0.0
-        if is_wall(next_row, next_col):
+        if self.maze.walls[next_row][next_col]:
             if self.rewards.wall_penalty:
                 reward += WALL_PENALTY
             return reward, row, col, mask, False, False, ""
-        ghosts = [route[step % len(route)] for route in GHOST_ROUTES]
+        ghosts = self.ghost_positions(step)
         if self.rewards.ghost and (next_row, next_col) in ghosts:
             return reward + GHOST_PENALTY, next_row, next_col, mask, True, False, "ghost"
         if self.rewards.wander:
-            target = _nearest_coin((next_row, next_col), mask)
-            origin = _nearest_coin((row, col), mask)
+            target = _nearest_coin((next_row, next_col), mask, self.maze.coins)
+            origin = _nearest_coin((row, col), mask, self.maze.coins)
             if (
                 target is not None
                 and origin is not None
@@ -253,13 +340,13 @@ class PacManQLearner:
             ):
                 reward += WANDER_REWARD
         if self.rewards.coin:
-            bit = _coin_bit((next_row, next_col))
+            bit = _coin_bit((next_row, next_col), self.maze.coins)
             if bit and not mask & bit:
                 mask |= bit
                 reward += COIN_REWARD
-                if mask == COIN_STATES - 1:
+                if mask == (1 << len(self.maze.coins)) - 1:
                     return reward, next_row, next_col, mask, True, True, "win"
-        next_ghosts = [route[(step + 1) % len(route)] for route in GHOST_ROUTES]
+        next_ghosts = self.ghost_positions(step + 1)
         if self.rewards.ghost and (next_row, next_col) in next_ghosts:
             return reward + GHOST_PENALTY, next_row, next_col, mask, True, False, "ghost"
         return reward, next_row, next_col, mask, False, False, ""
@@ -277,15 +364,18 @@ class PacManQLearner:
         values = self.q[row, col, mask]
         if not np.any(values):
             free = [
-                action for action, (dr, dc) in enumerate(ACTIONS) if not is_wall(row + dr, col + dc)
+                action
+                for action, (dr, dc) in enumerate(ACTIONS)
+                if not self.maze.walls[row + dr][col + dc]
             ]
             return int(self._rng.choice(free or [0]))
         best = np.flatnonzero(values == values.max())
         return int(self._rng.choice(best))
 
     def _insight(self, win_rate: float) -> str:
+        train = "+500" if self.difficulty == "hard" else "+50"
         if not self.episodes:
-            return "Toque em +50 episódios para a IA começar a aprender."
+            return f"Toque em {train} episódios para a IA começar a aprender."
         if not self.rewards.ghost:
             return "Sem medo do fantasma, a IA atravessa o atalho do meio sem hesitar."
         if not self.rewards.coin:

@@ -1,10 +1,19 @@
 # Aprendizado por Reforço
 
-Um Pac-Man simplificado num labirinto 9×7 aprende, por **Q-Learning**, a pegar
-as **três moedas** sem encostar nos **dois fantasmas**. O aluno mexe na
-**função de recompensa** e vê, na hora, como isso muda o que a IA aprende.
+Um Pac-Man simplificado aprende, por **Q-Learning**, a pegar todas as moedas
+sem encostar nos fantasmas. O aluno mexe na **função de recompensa** e vê, na
+hora, como isso muda o que a IA aprende.
 
-## O labirinto
+## Modos
+
+- **Normal** (padrão): labirinto 9×7 original, três moedas e dois fantasmas.
+- **Difícil**: labirinto 13×10, quatro moedas, dois fantasmas vermelhos parados
+  em atalhos e um fantasma roxo que percorre um trajeto longo.
+
+Trocar de modo reinicia o treino no mapa novo. As recompensas e a exploração
+continuam como estavam.
+
+## O labirinto Normal
 
 - Célula inicial do Pac-Man: `(1, 1)`.
 - Moedas: `(1, 7)`, `(5, 7)` e `(5, 5)`. O episódio só termina em vitória quando
@@ -18,11 +27,26 @@ as **três moedas** sem encostar nos **dois fantasmas**. O aluno mexe na
   faltam. A Q-table é `numpy` com shape `(7, 9, 8, 4)`, e treinar centenas de
   episódios é instantâneo no Raspberry Pi.
 
+## O labirinto Difícil
+
+- 13 colunas × 10 linhas, com corredores ramificados, ilhas de parede e vários
+  caminhos (não é um "U").
+- Célula inicial `(4, 6)` e moedas `(2, 2)`, `(2, 10)`, `(7, 2)` e `(7, 10)`.
+- Dois fantasmas vermelhos fixos em `(3, 6)` e `(5, 6)` guardando o corredor do
+  meio.
+- Fantasma roxo em patrulha: uma sequência de 52 posições gerada com semente
+  fixa sobre o anel externo do mapa. É sempre idêntica em todas as execuções e
+  reinicia no passo 0 de cada episódio, então o Q-Learning consegue aprender.
+- A Q-table tem shape `(10, 13, 16, 4)` e o episódio vai até 80 passos.
+- O caminho seguro (sem encostar em nenhum fantasma) existe para as quatro
+  moedas. Depois de ~700 episódios a taxa de vitória já passa de 60% e, com
+  exploração baixa, chega perto de 100%.
+
 ## Fantasmas
 
 Com **Evitar fantasma** ligado, encostar em qualquer fantasma encerra o
 episódio imediatamente: o agente morre, recebe `-30`, a tela mostra
-`💥 Pegou o fantasma!` e o episódio **não** conta como vitória. Isso vale tanto
+`Pegou o fantasma!` e o episódio **não** conta como vitória. Isso vale tanto
 para entrar na casa do fantasma quanto para o fantasma de patrulha entrar na
 casa do agente.
 
@@ -46,9 +70,9 @@ ele não tem motivo nenhum para buscá-las.
 
 Três presets de um toque:
 
-- **🏆 Ideal** — moedas, fantasma, passo e parede ligados; passear desligado.
-- **🌀 Só passear** — moedas desligadas e passear ligado: o agente vagueia.
-- **👻 Sem medo** — fantasma desligado: o caminho curto pelo meio vale a pena.
+- **Ideal** — moedas, fantasma, passo e parede ligados; passear desligado.
+- **Só passear** — moedas desligadas e passear ligado: o agente vagueia.
+- **Sem medo** — fantasma desligado: o caminho curto pelo meio vale a pena.
 
 Mudar uma recompensa ou um preset **zera o treino**: a IA reaprende do zero com
 a regra nova, em vez de misturar valores antigos.
@@ -58,21 +82,24 @@ a regra nova, em vez de misturar valores antigos.
 - **0 episódios**: a demo vagueia e morre no fantasma quase sempre.
 - **+50 episódios**: ainda erra, morre algumas vezes e acerta só parte dos
   episódios.
-- **+200 / +500 episódios**: com as recompensas equilibradas, aprende a desviar
-  dos fantasmas e vence de forma consistente.
+- **+200 / +500 episódios** (Normal): com as recompensas equilibradas, aprende
+  a desviar dos fantasmas e vence de forma consistente.
+- No Difícil, a curva é mais lenta: depois de ~700 episódios passa de 60% e,
+  com exploração baixa, chega perto de 100%.
 
 A exploração (ε) continua ajustável pelo controller; o valor padrão é 30%.
 
 ## Tela
 
-- **Esquerda**: presets `🏆 Ideal`, `🌀 Só passear` e `👻 Sem medo`, mais
-  toggles simples das cinco recompensas.
+- **Esquerda**: presets `Ideal`, `Só passear` e `Sem medo`, mais toggles
+  simples das cinco recompensas.
 - **Centro**: labirinto arcade com fundo escuro, paredes, moedas douradas,
-  fantasmas coloridos, Pac-Man amarelo, rastro, setas opcionais e aviso visual
-  quando morre ou vence.
-- **Direita**: `+50 ep`, `+200 ep`, `▶ Assistir`, `Passo`, `Reiniciar`, toggle
-  `Setas` e cartão de progresso com episódios, taxa de vitória, fantasmas pegos
-  e uma frase curta explicando o comportamento atual.
+  fantasmas vermelhos e roxos, Pac-Man amarelo, rastro, setas opcionais e aviso
+  visual quando morre ou vence.
+- **Direita**: seletor `Normal`/`Difícil`, `+50 ep`, `+200 ep` no Normal e
+  `+500 ep` no Difícil, `Assistir`, `Passo`, `Reiniciar`, toggle `Setas` e
+  cartão de progresso com episódios, taxa de vitória, fantasmas pegos e uma
+  frase curta explicando o comportamento atual.
 - **Assistir** anima a política aprendida, um passo a cada 220 ms, em laço.
 - **Passo** avança um passo; **Reiniciar** zera Q-table, episódios e demo.
 
@@ -82,7 +109,7 @@ A exploração (ε) continua ajustável pelo controller; o valor padrão é 30%.
 |---|---|---|
 | `logic.py` | labirinto, `RewardConfig` e `PacManQLearner` (Q-Learning com `numpy`); sem Qt | não |
 | `controller.py` (`RLController`) | estado para a QML, slots de treino/animação/presets e o `QTimer` de 220 ms | sim (`QObject`) |
-| `Page.qml` | controles, `Canvas` 9×7 e cartão de progresso | sim (QML) |
+| `Page.qml` | controles, `Canvas` do labirinto e cartão de progresso | sim (QML) |
 | `icon.svg` | ícone do cartão do menu | — |
 | `module.py` (`RLModule`) | `id`, `title`, `summary` e ciclo de vida | não |
 | `__init__.py` | exporta `RLModule` | — |
@@ -99,7 +126,8 @@ então o módulo abre mesmo sem chave de API, câmera ou microfone.
 - `tests/test_reinforcement_learning_logic.py`: labirinto e atalho, colisão com
   fantasma encerrando o episódio com penalidade, curva de 50/200/500 episódios,
   preset sem medo atravessando o atalho, passear sem pegar moedas, reset,
-  setas da política e snapshot.
+  setas da política, snapshot, mapa Difícil 13×10, caminho seguro, fantasma
+  roxo determinístico e aprendizado no Difícil.
 - `tests/test_reinforcement_learning_controller.py`: treino, passo, play/pause,
-  recompensas, presets, epsilon, reset, grid com dois fantasmas e três moedas e
-  `close()`.
+  recompensas, presets, epsilon, reset, grid com dois fantasmas e três moedas,
+  troca Normal/Difícil e `close()`.

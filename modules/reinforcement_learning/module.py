@@ -1,6 +1,7 @@
 """
-Módulo "Aprendizado por Reforço": um Pac-Man 7×7 aprende por Q-Learning e a
-criança muda a função de recompensa para ver como isso altera o comportamento.
+Módulo "Aprendizado por Reforço": um Pac-Man aprende por Q-Learning e a criança
+muda a função de recompensa para ver como isso altera o comportamento. Tem dois
+mapas: o Normal 9×7 e o Difícil 13×10 com fantasmas extras.
 
 Recurso por entrada: só o controller, que guarda a Q-table e um QTimer de
 animação; nada de rede, câmera, microfone ou tarefa assíncrona. exit() para o
