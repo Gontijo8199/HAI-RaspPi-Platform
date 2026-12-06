@@ -166,6 +166,49 @@ async def test_temperatura_e_limitada_aos_extremos():
     await controller.close()
 
 
+async def test_playword_adiciona_a_escolha_e_ja_preve_a_proxima():
+    controller, tasks, _services, llm = make()
+    controller.setText("Um bom amigo")
+    controller.predict()
+    await settled(controller, tasks)
+
+    controller.playWord(index_of(controller, "nunca"))
+    assert controller.busy
+    assert controller.feedback.startswith("Escolha criativa")
+    assert controller.feedbackKind == "info"
+    assert controller.scoreText == "Acertos: 0 / 1"
+    await settled(controller, tasks)
+    assert controller.text == "Um bom amigo nunca"
+    assert controller.feedback.startswith("Escolha criativa")
+    assert len(llm.prob_requests) == 2
+
+    controller.playWord(index_of(controller, "sempre"))
+    await settled(controller, tasks)
+    assert controller.text == "Um bom amigo nunca sempre"
+    assert controller.feedback == "Acertou a favorita da IA!"
+    assert controller.feedbackKind == "success"
+    assert controller.scoreText == "Acertos: 1 / 2"
+    await controller.close()
+
+
+async def test_criatividade_muda_as_porcentagens_sem_nova_chamada():
+    controller, tasks, _services, llm = make()
+    controller.setText("Um bom amigo")
+    controller.predict()
+    await settled(controller, tasks)
+
+    calls = len(llm.prob_requests)
+    base = next(row["prob"] for row in controller.options.rows if row["token"] == "sempre")
+    controller.setTemperature(0.3)
+    calma = next(row["prob"] for row in controller.options.rows if row["token"] == "sempre")
+    assert calma > base
+    controller.setTemperature(1.6)
+    criativa = next(row["prob"] for row in controller.options.rows if row["token"] == "sempre")
+    assert criativa < base
+    assert len(llm.prob_requests) == calls
+    await controller.close()
+
+
 async def test_ditado_por_voz_preenche_o_texto():
     controller, tasks, services, _llm = make()
     controller.toggleMic()

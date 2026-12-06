@@ -13,9 +13,9 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: 20
         anchors.rightMargin: 20
-        anchors.topMargin: 12
-        anchors.bottomMargin: 12
-        spacing: 10
+        anchors.topMargin: 8
+        anchors.bottomMargin: 8
+        spacing: 8
 
         PageHeader {
             Layout.fillWidth: true
@@ -25,197 +25,174 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 16
+            spacing: 8
 
-            ColumnLayout {
-                Layout.preferredWidth: 360
-                Layout.fillWidth: false
-                Layout.fillHeight: true
-                spacing: 10
+            HaiButton {
+                objectName: "missionButton1"
+                text: "Missão 1"
+                textSize: theme.small
+                kind: page.controller && page.controller.missionIndex === 0 ? "primary" : "secondary"
+                enabled: page.controller && !page.controller.busy
+                onClicked: page.controller.selectMission(0)
+            }
+            HaiButton {
+                objectName: "missionButton2"
+                text: "Missão 2"
+                textSize: theme.small
+                kind: page.controller && page.controller.missionIndex === 1 ? "primary" : "secondary"
+                enabled: page.controller && !page.controller.busy
+                onClicked: page.controller.selectMission(1)
+            }
+            HaiButton {
+                objectName: "missionButton3"
+                text: "Missão 3"
+                textSize: theme.small
+                kind: page.controller && page.controller.missionIndex === 2 ? "primary" : "secondary"
+                enabled: page.controller && !page.controller.busy
+                onClicked: page.controller.selectMission(2)
+            }
 
-                Label {
-                    text: "Escolha a missão"
-                    font.pixelSize: theme.body
-                    font.bold: true
-                    color: theme.text
-                }
+            Item { Layout.fillWidth: true }
 
-                RowLayout {
+            HaiButton {
+                objectName: "toolDocs"
+                text: (page.controller && page.controller.toolDocs ? "✓ " : "") + "📄 Documentos"
+                textSize: theme.small
+                kind: page.controller && page.controller.toolDocs ? "success" : "secondary"
+                enabled: page.controller && !page.controller.busy
+                onClicked: page.controller.toggleTool("docs")
+            }
+            HaiButton {
+                objectName: "toolCalc"
+                text: (page.controller && page.controller.toolCalc ? "✓ " : "") + "🧮 Calculadora"
+                textSize: theme.small
+                kind: page.controller && page.controller.toolCalc ? "success" : "secondary"
+                enabled: page.controller && !page.controller.busy
+                onClicked: page.controller.toggleTool("calc")
+            }
+            HaiButton {
+                objectName: "toolAgenda"
+                text: (page.controller && page.controller.toolAgenda ? "✓ " : "") + "📅 Agenda"
+                textSize: theme.small
+                kind: page.controller && page.controller.toolAgenda ? "success" : "secondary"
+                enabled: page.controller && !page.controller.busy
+                onClicked: page.controller.toggleTool("agenda")
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: questionRow.implicitHeight + 24
+            radius: 14
+            color: theme.infoBg
+            border.width: 1
+            border.color: theme.divider
+
+            RowLayout {
+                id: questionRow
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 16
+
+                ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 4
 
-                    HaiButton {
-                        objectName: "missionButton1"
+                    Label {
+                        objectName: "missionTitle"
                         Layout.fillWidth: true
-                        text: "Missão 1"
-                        textSize: theme.small
-                        kind: page.controller && page.controller.missionIndex === 0 ? "primary" : "secondary"
-                        enabled: page.controller && !page.controller.busy
-                        onClicked: page.controller.selectMission(0)
+                        text: page.controller ? page.controller.missionTitle : ""
+                        font.pixelSize: theme.small
+                        font.bold: true
+                        color: theme.infoFg
                     }
-                    HaiButton {
-                        objectName: "missionButton2"
+                    Label {
+                        objectName: "missionQuestion"
                         Layout.fillWidth: true
-                        text: "Missão 2"
-                        textSize: theme.small
-                        kind: page.controller && page.controller.missionIndex === 1 ? "primary" : "secondary"
-                        enabled: page.controller && !page.controller.busy
-                        onClicked: page.controller.selectMission(1)
+                        text: page.controller ? page.controller.missionQuestion : ""
+                        wrapMode: Text.Wrap
+                        font.pixelSize: theme.body
+                        font.bold: true
+                        color: theme.text
                     }
-                    HaiButton {
-                        objectName: "missionButton3"
+                    Label {
+                        objectName: "missionHint"
                         Layout.fillWidth: true
-                        text: "Missão 3"
-                        textSize: theme.small
-                        kind: page.controller && page.controller.missionIndex === 2 ? "primary" : "secondary"
-                        enabled: page.controller && !page.controller.busy
-                        onClicked: page.controller.selectMission(2)
+                        text: page.controller ? page.controller.missionRequiredHint : ""
+                        wrapMode: Text.Wrap
+                        font.pixelSize: theme.small
+                        color: theme.muted
                     }
                 }
-
-                Label {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 6
-                    text: "Ligue ou desligue as ferramentas da IA"
-                    font.pixelSize: theme.body
-                    font.bold: true
-                    color: theme.text
-                }
-
-                HaiButton {
-                    objectName: "toolDocs"
-                    Layout.fillWidth: true
-                    text: "📄 Busca em Documentos"
-                    kind: page.controller && page.controller.toolDocs ? "success" : "secondary"
-                    enabled: page.controller && !page.controller.busy
-                    onClicked: page.controller.toggleTool("docs")
-                }
-                HaiButton {
-                    objectName: "toolCalc"
-                    Layout.fillWidth: true
-                    text: "🧮 Calculadora"
-                    kind: page.controller && page.controller.toolCalc ? "success" : "secondary"
-                    enabled: page.controller && !page.controller.busy
-                    onClicked: page.controller.toggleTool("calc")
-                }
-                HaiButton {
-                    objectName: "toolAgenda"
-                    Layout.fillWidth: true
-                    text: "📅 Agenda da Escola"
-                    kind: page.controller && page.controller.toolAgenda ? "success" : "secondary"
-                    enabled: page.controller && !page.controller.busy
-                    onClicked: page.controller.toggleTool("agenda")
-                }
-
-                Item { Layout.fillHeight: true }
 
                 HaiButton {
                     objectName: "askButton"
-                    Layout.fillWidth: true
-                    text: page.controller && page.controller.busy ? "Pensando…" : "Perguntar à IA"
+                    Layout.preferredWidth: 220
+                    Layout.preferredHeight: 60
+                    text: page.controller && page.controller.busy ? "Pensando…" : "✨ Perguntar à IA"
                     enabled: page.controller && !page.controller.busy
                     onClicked: page.controller.ask()
                 }
-                Label {
-                    objectName: "status"
-                    Layout.fillWidth: true
-                    Layout.minimumHeight: 24
-                    text: page.controller ? page.controller.status : ""
-                    wrapMode: Text.Wrap
-                    font.pixelSize: theme.small
-                    color: page.controller && page.controller.error ? theme.errorFg : theme.muted
-                }
             }
+        }
 
-            ColumnLayout {
-                Layout.fillWidth: true
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 12
+
+            Rectangle {
+                Layout.preferredWidth: 320
                 Layout.fillHeight: true
-                spacing: 10
+                radius: 14
+                color: theme.card
+                border.width: 1
+                border.color: theme.divider
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 128
-                    radius: 12
-                    color: theme.infoBg
-                    border.width: 1
-                    border.color: theme.border
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 8
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 4
-
-                        Label {
-                            objectName: "missionTitle"
-                            Layout.fillWidth: true
-                            text: page.controller ? page.controller.missionTitle : ""
-                            font.pixelSize: theme.body
-                            font.bold: true
-                            color: theme.infoFg
-                        }
-                        Label {
-                            objectName: "missionQuestion"
-                            Layout.fillWidth: true
-                            text: page.controller ? page.controller.missionQuestion : ""
-                            wrapMode: Text.Wrap
-                            font.pixelSize: theme.small
-                            color: theme.text
-                        }
-                        Label {
-                            objectName: "missionHint"
-                            Layout.fillWidth: true
-                            text: page.controller ? page.controller.missionRequiredHint : ""
-                            wrapMode: Text.Wrap
-                            font.pixelSize: theme.small
-                            color: theme.muted
-                        }
+                    Label {
+                        text: "🔧 Ferramentas usadas pela IA"
+                        font.pixelSize: theme.small
+                        font.bold: true
+                        color: theme.text
                     }
-                }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 148
-                    radius: 12
-                    color: theme.card
+                    Flickable {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentHeight: badges.implicitHeight
+                        boundsBehavior: Flickable.StopAtBounds
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 6
+                        Flow {
+                            id: badges
+                            width: parent.width
+                            spacing: 8
 
-                        Label {
-                            text: "Passos das ferramentas"
-                            font.pixelSize: theme.small
-                            font.bold: true
-                            color: theme.text
-                        }
+                            Repeater {
+                                model: page.controller ? page.controller.steps : null
+                                delegate: Rectangle {
+                                    required property string title
+                                    required property string detail
+                                    radius: 10
+                                    color: theme.infoBg
+                                    border.width: 1
+                                    border.color: theme.divider
+                                    implicitWidth: badgeRow.implicitWidth + 20
+                                    implicitHeight: badgeRow.implicitHeight + 12
 
-                        Flickable {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            contentHeight: stepsColumn.implicitHeight
-                            boundsBehavior: Flickable.StopAtBounds
-
-                            ColumnLayout {
-                                id: stepsColumn
-                                width: parent.width
-                                spacing: 6
-
-                                Repeater {
-                                    model: page.controller ? page.controller.steps : null
-                                    delegate: ColumnLayout {
-                                        required property string title
-                                        required property string detail
-                                        Layout.fillWidth: true
-                                        spacing: 2
+                                    RowLayout {
+                                        id: badgeRow
+                                        anchors.centerIn: parent
+                                        spacing: 6
 
                                         Label {
                                             objectName: "stepTitle"
-                                            Layout.fillWidth: true
                                             text: title
-                                            wrapMode: Text.Wrap
                                             font.pixelSize: theme.small
                                             font.bold: true
                                             font.family: "monospace"
@@ -223,92 +200,114 @@ Item {
                                         }
                                         Label {
                                             objectName: "stepDetail"
-                                            Layout.fillWidth: true
                                             visible: detail !== ""
                                             text: detail
-                                            wrapMode: Text.Wrap
                                             font.pixelSize: theme.small
                                             color: theme.muted
                                         }
                                     }
                                 }
-
-                                Label {
-                                    objectName: "stepsEmpty"
-                                    visible: page.controller && page.controller.steps.count === 0
-                                    text: "Nenhuma ferramenta usada ainda."
-                                    font.pixelSize: theme.small
-                                    color: theme.hint
-                                }
                             }
-                        }
-                    }
-                }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 12
-                    color: theme.card
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 6
-
-                        Label {
-                            text: "Resposta da IA"
-                            font.pixelSize: theme.small
-                            font.bold: true
-                            color: theme.text
-                        }
-
-                        Flickable {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            contentHeight: answerColumn.implicitHeight
-                            boundsBehavior: Flickable.StopAtBounds
-
-                            ColumnLayout {
-                                id: answerColumn
-                                width: parent.width
-                                spacing: 8
-
-                                Label {
-                                    objectName: "answer"
-                                    Layout.fillWidth: true
-                                    text: page.controller && page.controller.hasResult
-                                          ? page.controller.answer
-                                          : "Escolha uma missão, ligue as ferramentas e toque em Perguntar à IA."
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: theme.body
-                                    color: page.controller && page.controller.hasResult ? theme.text : theme.hint
-                                }
-                                Label {
-                                    objectName: "verdict"
-                                    Layout.fillWidth: true
-                                    visible: page.controller && page.controller.hasResult
-                                    text: page.controller ? page.controller.verdict : ""
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: theme.body
-                                    font.bold: true
-                                    color: page.controller && page.controller.answerCorrect ? theme.green : theme.errorFg
-                                }
-                                Label {
-                                    objectName: "lesson"
-                                    Layout.fillWidth: true
-                                    visible: page.controller && page.controller.hasResult
-                                    text: page.controller ? page.controller.lesson : ""
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: theme.small
-                                    color: theme.muted
-                                }
+                            Label {
+                                objectName: "stepsEmpty"
+                                visible: page.controller && page.controller.steps.count === 0
+                                text: page.controller && page.controller.busy
+                                      ? "Consultando as ferramentas…"
+                                      : "Nenhuma ferramenta usada ainda."
+                                font.pixelSize: theme.small
+                                color: theme.hint
                             }
                         }
                     }
                 }
             }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 14
+                color: theme.card
+                border.width: 1
+                border.color: theme.divider
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    spacing: 8
+
+                    Label {
+                        text: "🤖 Resposta da IA"
+                        font.pixelSize: theme.small
+                        font.bold: true
+                        color: theme.text
+                    }
+
+                    Flickable {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        contentHeight: answerColumn.implicitHeight
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        ColumnLayout {
+                            id: answerColumn
+                            width: parent.width
+                            spacing: 10
+
+                            Label {
+                                objectName: "answer"
+                                Layout.fillWidth: true
+                                text: page.controller && page.controller.hasResult
+                                      ? page.controller.answer
+                                      : "Ligue as ferramentas e toque em ✨ Perguntar à IA."
+                                wrapMode: Text.Wrap
+                                font.pixelSize: theme.body
+                                color: page.controller && page.controller.hasResult ? theme.text : theme.hint
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                visible: page.controller && page.controller.hasResult
+                                implicitHeight: verdictLabel.implicitHeight + 16
+                                radius: 10
+                                color: page.controller && page.controller.answerCorrect
+                                       ? theme.infoBg : theme.errorBg
+
+                                Label {
+                                    id: verdictLabel
+                                    objectName: "verdict"
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    text: page.controller ? page.controller.verdict : ""
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: theme.body
+                                    font.bold: true
+                                    color: page.controller && page.controller.answerCorrect
+                                           ? theme.infoFg : theme.errorFg
+                                }
+                            }
+                            Label {
+                                objectName: "lesson"
+                                Layout.fillWidth: true
+                                visible: page.controller && page.controller.hasResult
+                                text: page.controller ? page.controller.lesson : ""
+                                wrapMode: Text.Wrap
+                                font.pixelSize: theme.small
+                                color: theme.muted
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Label {
+            objectName: "status"
+            Layout.fillWidth: true
+            text: page.controller ? page.controller.status : ""
+            wrapMode: Text.Wrap
+            font.pixelSize: theme.small
+            color: page.controller && page.controller.error ? theme.errorFg : theme.muted
         }
     }
 }

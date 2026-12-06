@@ -190,7 +190,7 @@ class NextWordController(QObject):
         if abs(value - self._temperature) < 1e-6:
             return
         self._temperature = value
-        if self._mode == "explore" and self._base:
+        if self._base:
             self._rebuild()
         self.changed.emit()
 
@@ -244,6 +244,26 @@ class NextWordController(QObject):
         self._chosen = ""
         self.changed.emit()
         self.predict()
+
+    @Slot(int)
+    def playWord(self, index: int) -> None:
+        if self._closed or self._busy or not 0 <= index < len(self._display):
+            return
+        token = self._display[index][0]
+        result = evaluate_guess(self._base, token)
+        self._text = append_token(self._text, token)
+        self._rounds += 1
+        if result["correct"]:
+            self._wins += 1
+            message = "Acertou a favorita da IA!"
+            kind = "success"
+        else:
+            message = f'Escolha criativa! A favorita era "{result["top_token"]}".'
+            kind = "info"
+        self.predict()
+        self._feedback = message
+        self._feedback_kind = kind
+        self.changed.emit()
 
     @Slot()
     def continueNext(self) -> None:
@@ -332,11 +352,7 @@ class NextWordController(QObject):
         return max(self._base, key=lambda item: item[1])[0]
 
     def _rebuild(self) -> None:
-        entries = (
-            apply_temperature(self._base, self._temperature)
-            if self._mode == "explore"
-            else list(self._base)
-        )
+        entries = apply_temperature(self._base, self._temperature)
         if self._mode == "quiz":
             entries = shuffle_for_quiz(entries, self._quiz_seed)
         else:
