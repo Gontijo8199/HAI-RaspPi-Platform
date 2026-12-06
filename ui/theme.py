@@ -10,30 +10,30 @@ from __future__ import annotations
 
 # Paleta. Contraste (WCAG 2.1 AA) conferido em tests/test_theme.py a partir de
 # CONTRAST_PAIRS: texto ≥ 4,5:1, contornos e indicadores de componente ≥ 3:1.
-BG = "#eef2f9"
-TEXT = "#1e2a3a"
-MUTED = "#475569"  # texto secundário (6,7:1 sobre BG)
-HINT = "#64748b"  # placeholder e texto desabilitado (4,8:1 sobre branco)
+BG = "#f6f7f9"
+TEXT = "#0f172a"
+MUTED = "#475569"
+HINT = "#64748b"
 CARD = "#ffffff"
-BORDER = "#768598"  # contorno de botões, cartões e campos (≥ 3:1 sobre BG e branco)
-DIVIDER = "#d8e0ec"  # separadores decorativos (sem papel de componente)
-BLUE = "#2563eb"
-BLUE_DARK = "#1d4ed8"
-GREEN = "#15803d"
-GREEN_DARK = "#166534"
-RED = "#dc2626"
-RED_DARK = "#b91c1c"
-FOCUS_RING = "#2563eb"
-USER_BUBBLE = "#dbeafe"
+BORDER = "#7c8899"
+DIVIDER = "#e2e8f0"
+BLUE = "#1e3a5f"
+BLUE_DARK = "#152943"
+GREEN = "#0f766e"
+GREEN_DARK = "#115e59"
+RED = "#b91c1c"
+RED_DARK = "#991b1b"
+FOCUS_RING = "#1e3a5f"
+USER_BUBBLE = "#e8eef5"
 AI_BUBBLE = "#f1f5f9"
 BLOCK_BG = "#f8fafc"
-PRESSED = "#cbd5e1"
+PRESSED = "#dbe2ea"
 DISABLED_BG = "#e2e8f0"
 ERROR_BG = "#fef2f2"
 ERROR_FG = "#b91c1c"
-INFO_BG = "#eff6ff"
-INFO_FG = "#1e40af"
-SHADE = "#99334155"  # fundo translúcido atrás de diálogos (#AARRGGBB)
+INFO_BG = "#f1f5f9"
+INFO_FG = "#1e3a5f"
+SHADE = "#990f172a"
 
 # (frente, fundo, mínimo) usados de fato na interface.
 CONTRAST_PAIRS: list[tuple[str, str, float]] = [
@@ -67,7 +67,7 @@ CONTRAST_PAIRS: list[tuple[str, str, float]] = [
 ]
 
 # Escala de fonte (px). "tiny" nunca para texto que o aluno precisa ler para agir.
-FONT_PX = {"title": 24, "button": 19, "body": 18, "small": 15, "tiny": 14, "mono": 15}
+FONT_PX = {"title": 20, "button": 15, "body": 15, "small": 13, "tiny": 12, "mono": 14}
 
 TOUCH_MIN = 48  # lado mínimo de um alvo de toque (px)
 

@@ -1,5 +1,6 @@
 module Hai
 HaiButton 1.0 HaiButton.qml
+HaiSegmented 1.0 HaiSegmented.qml
 PageHeader 1.0 PageHeader.qml
 Toast 1.0 Toast.qml
 ConfirmDialog 1.0 ConfirmDialog.qml

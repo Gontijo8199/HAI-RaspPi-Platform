@@ -100,7 +100,9 @@ def test_render_overlay_devolve_foto_e_mascara():
     mask = np.ones((20, 20), np.uint8)
     overlay, mask_jpeg = render_overlay(frame, mask, [theme.BLUE])
     assert decode(overlay).shape == frame.shape
-    assert np.allclose(decode(mask_jpeg)[10, 10], (235, 99, 37), atol=3)
+    value = theme.BLUE.lstrip("#")
+    expected = tuple(int(value[index : index + 2], 16) for index in (4, 2, 0))
+    assert np.allclose(decode(mask_jpeg)[10, 10], expected, atol=3)
 
 
 def test_cor_da_legenda_bate_com_a_mascara_pintada():

@@ -105,7 +105,7 @@ async def test_um_modulo_vira_cartao_grande_e_centralizado(make_app):
     app = make_app(modules=dummies(1))
     await pump(0.2)
     (card,) = find_all(app.window, "card_")
-    assert card.width() >= 420 and card.height() >= 260
+    assert card.width() >= 420 and card.height() >= 150
     middle = card.mapToScene(card.boundingRect().center())
     assert abs(middle.x() - app.window.width() / 2) < 4
 
@@ -121,7 +121,7 @@ async def test_grade_centralizada_de_ate_tres_colunas(make_app):
 
 
 async def test_muitos_modulos_rolam_com_o_titulo_fixo(make_app):
-    app = make_app(modules=dummies(9))
+    app = make_app(modules=dummies(15))
     await pump(0.2)
     scroll = find(app.window, "menuScroll")
     assert scroll.property("interactive") is True
@@ -140,7 +140,7 @@ async def test_cartao_indisponivel_mostra_o_motivo_curto(make_app):
     await pump()
     assert short_reason(reason) == "Falta a chave da API"
     card = find(app.window, "card_m0")
-    assert any("⚠ Falta a chave da API" == label(i) for i in items(app.window) if i.parentItem()
+    assert any("Falta a chave da API" == label(i) for i in items(app.window) if i.parentItem()
                and _inside(card, i))  # fmt: skip
 
     click(app.window, card)

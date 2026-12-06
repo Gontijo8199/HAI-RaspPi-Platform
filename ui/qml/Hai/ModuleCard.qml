@@ -1,5 +1,3 @@
-// Cartão de um módulo no menu. Arrastar a grade cancela o toque (o
-// AbstractButton só dispara clicked se o dedo for solto sobre o cartão).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -12,47 +10,66 @@ AbstractButton {
     readonly property bool available: !module.reason
 
     focusPolicy: Qt.TabFocus
-    implicitWidth: hero ? 420 : 300
-    implicitHeight: hero ? 260 : 200
+    implicitWidth: hero ? 440 : 304
+    implicitHeight: hero ? 164 : 104
     Accessible.name: module.title || ""
     Accessible.description: module.reason || module.summary || ""
 
     background: Rectangle {
-        radius: 16
-        color: card.down ? theme.pressed : theme.card
-        border.width: card.visualFocus ? 3 : 1
-        border.color: card.visualFocus ? theme.focusRing : theme.border
+        radius: 8
+        color: card.down ? theme.aiBubble : theme.card
+        border.width: card.visualFocus ? 2 : 1
+        border.color: card.visualFocus ? theme.focusRing : theme.divider
         Behavior on color { ColorAnimation { duration: 80 } }
     }
 
-    contentItem: ColumnLayout {
-        spacing: 6
-        Image {
-            Layout.alignment: Qt.AlignHCenter
-            Layout.topMargin: 10
-            source: card.module.icon || ""
-            sourceSize.width: card.hero ? 112 : 84
-            sourceSize.height: card.hero ? 112 : 84
-            opacity: card.available ? 1 : 0.45
+    contentItem: RowLayout {
+        spacing: 14
+
+        Rectangle {
+            Layout.leftMargin: 14
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: card.hero ? 56 : 44
+            implicitHeight: card.hero ? 56 : 44
+            radius: 8
+            color: theme.aiBubble
+            border.width: 1
+            border.color: theme.divider
+
+            Image {
+                anchors.centerIn: parent
+                source: card.module.icon || ""
+                sourceSize.width: card.hero ? 34 : 26
+                sourceSize.height: card.hero ? 34 : 26
+                opacity: card.available ? 0.92 : 0.4
+            }
         }
-        Label {
+
+        ColumnLayout {
             Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            text: card.module.title || ""
-            font.pixelSize: theme.body
-            font.bold: true
-            color: card.available ? theme.text : theme.muted
-            wrapMode: Text.Wrap
+            Layout.rightMargin: 14
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 3
+
+            Label {
+                Layout.fillWidth: true
+                text: card.module.title || ""
+                font.pixelSize: card.hero ? theme.title : theme.body
+                font.weight: Font.DemiBold
+                color: card.available ? theme.text : theme.muted
+                elide: Text.ElideRight
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: card.available ? (card.module.summary || "") : card.module.shortReason
+                font.pixelSize: theme.small
+                color: card.available ? theme.muted : theme.errorFg
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
         }
-        Label {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            visible: text !== ""
-            text: card.available ? (card.module.summary || "") : "⚠ " + card.module.shortReason
-            font.pixelSize: theme.small
-            color: card.available ? theme.muted : theme.errorFg
-            wrapMode: Text.Wrap
-        }
-        Item { Layout.fillHeight: true }
     }
 }
