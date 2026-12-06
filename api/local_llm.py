@@ -37,6 +37,20 @@ _PHOTO_ONLY = "Preciso de Wi-Fi para analisar fotos. Escreva sua pergunta em tex
 _NO_TEXT = "Escreva uma pergunta para eu responder no modo offline."
 _TOOL_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
 _TOOL_RESIDUE = re.compile(r"<tool_call>[^<\n]*</[^>]+>|<tool_call>.*|</tool_call>")
+CONTINUATION_MARK = "\u200b"
+
+
+def _continues_word(text: str, token: str) -> bool:
+    """Token sem espaço inicial que continua a última palavra do texto."""
+    if not token or token[0].isspace() or token[0] == "▁":
+        return False
+    if not token[0].isalpha() or not token[0].islower():
+        return False
+    before = text.rstrip()
+    if not before or before[-1].isspace():
+        return False
+    last = before.rsplit(maxsplit=1)[-1]
+    return len(last) >= 2
 
 
 def _clean_tool_text(text: str) -> str:
@@ -315,16 +329,22 @@ class LocalLLMClient:
                 "A IA local não devolveu probabilidades para a próxima palavra."
             ) from exc
         probabilities: dict[str, float] = {}
+        continues: dict[str, bool] = {}
         for token, logprob in top.items():
-            chave = token.strip()
+            raw = token or ""
+            chave = raw.lstrip("▁").strip()
             if not chave or logprob is None:
                 continue
             probabilities[chave] = probabilities.get(chave, 0.0) + math.exp(float(logprob))
+            continues[chave] = continues.get(chave, True) and _continues_word(text, raw)
         items = sorted(probabilities.items(), key=lambda item: item[1], reverse=True)[:top_k]
         total = sum(probability for _token, probability in items)
         if not items or total <= 0:
             raise LLMError("A IA local não devolveu probabilidades para a próxima palavra.")
-        return [(token, probability / total) for token, probability in items]
+        return [
+            (CONTINUATION_MARK + token if continues.get(token) else token, probability / total)
+            for token, probability in items
+        ]
 
     async def generate_with_tools(
         self,
@@ -350,22 +370,59 @@ class LocalLLMClient:
             {"role": "user", "content": prompt},
         ]
         steps: list[dict[str, Any]] = []
-        final_text = ""
+        seen_calls: set[tuple[str, str]] = set()
+        collected_results: list[str] = []
         for _ in range(max_steps):
             text = await self._complete(messages)
             calls = _tool_calls(text)
             if not calls:
-                return _clean_tool_text(text), steps
-            final_text = text
+                cleaned = _clean_tool_text(text)
+                if cleaned or not collected_results:
+                    return cleaned, steps
+                break
+            fresh_calls: list[tuple[str, dict[str, Any]]] = []
+            for name, args in calls:
+                sig = (name, json.dumps(args, sort_keys=True, ensure_ascii=False))
+                if sig not in seen_calls:
+                    seen_calls.add(sig)
+                    fresh_calls.append((name, args))
+            if not fresh_calls:
+                break
             messages.append({"role": "assistant", "content": text})
             results: list[str] = []
-            for name, args in calls:
+            for name, args in fresh_calls:
                 steps.append({"type": "tool_call", "name": name, "args": args})
                 result = tool_executor(name, args)
                 steps.append({"type": "tool_result", "name": name, "result": result})
-                results.append(f"Resultado de {name}: {result}")
-            messages.append({"role": "user", "content": "\n".join(results)})
-        return final_text, steps
+                entry = f"Resultado de {name}: {result}"
+                results.append(entry)
+                collected_results.append(entry)
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "\n".join(results)
+                    + "\nUse esses dados para responder diretamente ao aluno em português, "
+                    "sem <tool_call>. Só chame outra ferramenta diferente se ainda faltar algo.",
+                }
+            )
+        if not collected_results:
+            return _clean_tool_text(text) if "text" in locals() else "", steps
+        synth_messages = [
+            {
+                "role": "system",
+                "content": (
+                    "Você é um tutor escolar. Responda em português brasileiro de forma clara "
+                    "e direta usando apenas os dados coletados. Nunca use <tool_call> ou JSON."
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"Pergunta: {prompt}\n\nDados coletados:\n"
+                + "\n".join(collected_results),
+            },
+        ]
+        answer = _clean_tool_text(await self._complete(synth_messages))
+        return answer or "\n".join(collected_results), steps
 
     async def generate_image(self, prompt: str) -> bytes:
         raise LLMError(

@@ -90,6 +90,25 @@ def _montar_partes(partes: Sequence[MessagePart]) -> list[Any]:
     return conteudo
 
 
+def _merge_chosen_word(
+    chosen: Sequence[types.LogprobsResultCandidate],
+) -> tuple[str, str]:
+    if not chosen:
+        return "", ""
+    prefix = (chosen[0].token or "").strip().lstrip("▁")
+    if not prefix:
+        return "", ""
+    word = prefix
+    for candidate in chosen[1:]:
+        piece = candidate.token or ""
+        if not piece or piece[:1].isspace() or piece.startswith("▁"):
+            break
+        if not any(char.isalpha() for char in piece):
+            break
+        word += piece
+    return prefix, word
+
+
 class LLMClient:
     SYSTEM_PROMPT = """\
         Você é um tutor virtual de apoio escolar para alunos do Ensino Fundamental II (6º ao 9º ano).
@@ -273,18 +292,30 @@ class LLMClient:
             raise LLMError(describe_error(exc)) from exc
 
         candidates: list[types.LogprobsResultCandidate] = []
+        chosen: list[types.LogprobsResultCandidate] = []
         if response.candidates:
             logprobs = response.candidates[0].logprobs_result
-            if logprobs is not None and logprobs.top_candidates:
-                candidates = logprobs.top_candidates[0].candidates or []
+            if logprobs is not None:
+                if logprobs.top_candidates:
+                    candidates = logprobs.top_candidates[0].candidates or []
+                chosen = logprobs.chosen_candidates or []
+        prefix, word = _merge_chosen_word(chosen)
         probabilities: dict[str, float] = {}
+        replaced = False
         for candidate in candidates:
-            token = (candidate.token or "").strip()
+            token = (candidate.token or "").strip().lstrip("▁")
             if not token or candidate.log_probability is None:
                 continue
+            if prefix and word != prefix and token == prefix:
+                token = word
+                replaced = True
             probabilities[token] = probabilities.get(token, 0.0) + math.exp(
                 candidate.log_probability
             )
+        if prefix and word != prefix and not replaced:
+            chosen_prob = chosen[0].log_probability
+            if chosen_prob is not None:
+                probabilities[word] = probabilities.get(word, 0.0) + math.exp(chosen_prob)
         items = sorted(probabilities.items(), key=lambda item: item[1], reverse=True)[:top_k]
         total = sum(probability for _token, probability in items)
         if not items or total <= 0:
@@ -312,7 +343,6 @@ class LLMClient:
         try:
             for _ in range(max_steps):
                 config = types.GenerateContentConfig(
-                    thinking_config=types.ThinkingConfig(thinking_budget=0),
                     tools=[tools] if tools is not None else None,
                     system_instruction=system_instruction or None,
                 )

@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from api.llm_client import LLMError
-from api.local_llm import LocalLLMClient
+from api.local_llm import CONTINUATION_MARK, LocalLLMClient
 from vision.image import CapturedImage
 
 
@@ -180,6 +180,34 @@ async def test_next_token_probs_deduplica_e_normaliza(model_path):
     assert chamada["max_tokens"] == 1
     assert chamada["logprobs"] == 10
     assert chamada["temperature"] == 0.2
+
+
+async def test_next_token_probs_marca_continuacao_de_palavra(model_path):
+    llama = FakeLlama()
+    llama.completion_result = {
+        "choices": [
+            {
+                "logprobs": {
+                    "top_logprobs": [
+                        {
+                            "vessa": math.log(0.6),
+                            "s": math.log(0.3),
+                            "▁outra": math.log(0.1),
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+    client = _client(model_path, llama)
+
+    probs = await client.next_token_probs("Era uma vez um robô que atra", top_k=3)
+
+    assert probs == [
+        (CONTINUATION_MARK + "vessa", pytest.approx(0.6)),
+        (CONTINUATION_MARK + "s", pytest.approx(0.3)),
+        ("outra", pytest.approx(0.1)),
+    ]
 
 
 async def test_next_token_probs_vazio_vira_llmerror(model_path):

@@ -364,18 +364,23 @@ def test_creditos_esgotados_tem_mensagem_propria():
 # ---------- Próxima palavra (logprobs) ----------
 
 
-def _logprobs_response(*pairs):
+def _logprobs_response(*pairs, chosen=()):
     from google.genai import types
 
     candidates = [
         types.LogprobsResultCandidate(token=token, log_probability=math.log(probability))
         for token, probability in pairs
     ]
+    chosen_candidates = [
+        types.LogprobsResultCandidate(token=token, log_probability=math.log(probability))
+        for token, probability in chosen
+    ]
     return types.GenerateContentResponse(
         candidates=[
             types.Candidate(
                 logprobs_result=types.LogprobsResult(
-                    top_candidates=[types.LogprobsResultTopCandidates(candidates=candidates)]
+                    top_candidates=[types.LogprobsResultTopCandidates(candidates=candidates)],
+                    chosen_candidates=chosen_candidates or None,
                 )
             )
         ]
@@ -423,6 +428,72 @@ async def test_next_token_probs_deduplica_tokens_iguais_e_normaliza(mock_genai):
 
     assert probs == [("azul", pytest.approx(0.7)), ("verde", pytest.approx(0.3))]
     assert sum(probability for _token, probability in probs) == pytest.approx(1.0)
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_next_token_probs_junta_subtokens_da_palavra_escolhida(mock_genai):
+    from api.llm_client import LLMClient
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(
+        return_value=_logprobs_response(
+            (" atra", 0.5),
+            (" passa", 0.3),
+            (" corre", 0.2),
+            chosen=(("atra", 0.5), ("vessa", 0.4)),
+        )
+    )
+    client = LLMClient(api_key="k")
+
+    probs = await client.next_token_probs("um robô que", top_k=3)
+
+    assert probs == [
+        ("atravessa", pytest.approx(0.5)),
+        ("passa", pytest.approx(0.3)),
+        ("corre", pytest.approx(0.2)),
+    ]
+    assert sum(probability for _token, probability in probs) == pytest.approx(1.0)
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_next_token_probs_junta_continuacao_sem_espaco(mock_genai):
+    from api.llm_client import LLMClient
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(
+        return_value=_logprobs_response(
+            (" po", 0.6),
+            (" ca", 0.4),
+            chosen=(("po", 0.6), ("ção", 0.5)),
+        )
+    )
+    client = LLMClient(api_key="k")
+
+    probs = await client.next_token_probs("a feiticeira fez a", top_k=2)
+
+    assert probs == [("poção", pytest.approx(0.6)), ("ca", pytest.approx(0.4))]
+
+
+@patch("google.genai.Client")
+@pytest.mark.asyncio
+async def test_next_token_probs_nao_junta_subtoken_com_espaco(mock_genai):
+    from api.llm_client import LLMClient
+
+    models = mock_genai.return_value.aio.models
+    models.generate_content = AsyncMock(
+        return_value=_logprobs_response(
+            (" atra", 0.7),
+            (" passa", 0.3),
+            chosen=(("atra", 0.7), (" vessa", 0.2)),
+        )
+    )
+    client = LLMClient(api_key="k")
+
+    probs = await client.next_token_probs("um robô que", top_k=2)
+
+    assert probs == [("atra", pytest.approx(0.7)), ("passa", pytest.approx(0.3))]
 
 
 @patch("google.genai.Client")
@@ -539,7 +610,7 @@ async def test_generate_with_tools_executa_e_devolve_o_texto_final(mock_genai):
     primeira = models.generate_content.call_args_list[0].kwargs
     assert primeira["model"] == "modelo-x"
     assert primeira["config"].system_instruction == "Use as ferramentas."
-    assert primeira["config"].thinking_config.thinking_budget == 0
+    assert primeira["config"].thinking_config is None
     declaracao = primeira["config"].tools[0].function_declarations[0]
     assert declaracao.name == "somar"
     assert declaracao.description == "Soma dois números."

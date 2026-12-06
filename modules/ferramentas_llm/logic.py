@@ -75,7 +75,8 @@ TOOL_DEFINITIONS: list[dict] = [
     {
         "name": "buscar_documentos",
         "description": (
-            "Busca documentos internos da Escola Horizonte Azul (regulamentos, cardápio e avisos)."
+            "Busca documentos internos da Escola Horizonte Azul com temas, regulamentos, "
+            "cardápio com preços da cantina e capacidade de vagas das oficinas."
         ),
         "parameters": {
             "type": "object",
@@ -104,7 +105,10 @@ TOOL_DEFINITIONS: list[dict] = [
     },
     {
         "name": "consultar_agenda",
-        "description": "Consulta a agenda de eventos da Escola Horizonte Azul.",
+        "description": (
+            "Consulta a agenda da Escola Horizonte Azul (apenas dia, hora e local dos eventos; "
+            "não contém temas, preços nem número de vagas)."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
@@ -281,7 +285,7 @@ def _term_present(term: str, text: str) -> bool:
                 continue
             return True
         return False
-    return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text) is not None
+    return re.search(rf"(?<!\w){re.escape(term)}s?(?!\w)", text) is not None
 
 
 def evaluate_answer(mission: Mission, answer: str, tools_used: list[str]) -> dict:
