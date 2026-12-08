@@ -23,6 +23,10 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
     python3-venv python3-dev build-essential \
     portaudio19-dev libsndfile1 espeak-ng alsa-utils wget
+# Câmera CSI (libcamera): só existe no apt do Pi OS; o venv a enxerga por
+# --system-site-packages. Fora do Pi o pacote não existe e fica só a webcam USB.
+sudo apt-get install -y --no-install-recommends python3-picamera2 \
+    || echo "    aviso: python3-picamera2 indisponível; só webcam USB"
 
 echo "==> Piper (voz) em $PIPER_DIR"
 mkdir -p "$PIPER_DIR/voices"
@@ -31,9 +35,16 @@ mkdir -p "$PIPER_DIR/voices"
 [ -s "$PIPER_DIR/voices/pt_BR-faber-medium.onnx.json" ] || wget -q -O "$PIPER_DIR/voices/pt_BR-faber-medium.onnx.json" "$VOICE_URL.json"
 
 echo "==> Ambiente Python (venv)"
-[ -d venv ] || python3 -m venv venv
+# venv antigo (sem --system-site-packages) não enxerga o picamera2: rm -rf venv e rode de novo.
+[ -d venv ] || python3 -m venv --system-site-packages venv
 venv/bin/pip install --upgrade pip
 venv/bin/pip install -r requirements.txt
+# O simplejpeg do apt (usado pelo picamera2) foi compilado para o numpy 1 do apt;
+# o venv tem numpy 2 (exigido pelo OpenCV), então instala um simplejpeg compatível.
+[ "$(uname -m)" != aarch64 ] || venv/bin/pip install simplejpeg \
+    || echo "    aviso: simplejpeg não instalou; a câmera CSI pode não funcionar"
+venv/bin/python -c "from picamera2 import Picamera2" 2>/dev/null \
+    || echo "    aviso: picamera2 não carregou no venv; só webcam USB (venv antigo? rm -rf venv && ./install.sh)"
 
 echo "==> Modelo do Treinar reconhecedor (MobileNetV2)"
 venv/bin/python -m modules.treinar_imagem.embedder --download

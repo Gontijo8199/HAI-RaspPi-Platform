@@ -27,14 +27,15 @@ Mais documentação
 - Python 3.11 ou superior.
 - Tela de toque 1024 × 600 (outros tamanhos funcionam; o layout se ajusta).
 - Para o chat: internet e uma chave da API do Google GenAI, webcam USB (câmera
-  e microfone) e saída de áudio (HDMI ou P2).
+  e microfone) ou câmera CSI do Pi (Camera Module) + microfone, e saída de áudio
+  (HDMI ou P2).
 
 | Recurso | Depende de |
 |---|---|
 | Interface | sessão gráfica (`$WAYLAND_DISPLAY` ou `$DISPLAY`) e PySide6 (pip) |
 | Respostas da IA | internet e `[api] key` em `config/secrets.toml` |
 | Entrada por voz | microfone; o modelo Whisper é baixado na primeira vez e depois funciona offline |
-| Fotos | webcam em `[camera] device` |
+| Fotos | câmera CSI do Pi (detectada sozinha, tem prioridade; `python3-picamera2` do apt) ou webcam USB em `[camera] device` |
 | Treinar reconhecedor | modelo MobileNetV2 baixado automaticamente na primeira execução (≈14 MB) |
 | Resposta em voz | saída de áudio e Piper (ou espeak-ng) |
 
@@ -139,9 +140,14 @@ O motivo de não usar o teclado virtual do sistema está em
 **Diagnóstico da câmera:**
 
 ```bash
-python -m vision.camera --list              # índices de câmera que entregam frames
+python -m vision.camera --list              # câmera CSI e índices de webcam que entregam frames
 python -m vision.camera --device 0 -o t.jpg # foto de teste, sem a interface
 ```
+
+Câmera CSI: o venv precisa enxergar o `picamera2` do apt. O `install.sh` cria o
+venv com `--system-site-packages`; um venv criado antes disso precisa ser
+recriado (`rm -rf venv && ./install.sh`). Se a foto sair escura ou esverdeada,
+aumente `[camera] warmup_frames`.
 
 ### Iniciar com o sistema (quiosque)
 
@@ -157,7 +163,8 @@ Bookworm), use a seção `[autostart]` do `~/.config/wayfire.ini`.
 ## Docker
 
 A imagem roda a interface gráfica usando a sessão gráfica, o áudio e a
-webcam do hospedeiro:
+webcam do hospedeiro (só webcam USB: a câmera CSI precisa do libcamera, que a
+imagem não tem):
 
 ```bash
 docker build -t hai .
@@ -205,7 +212,7 @@ Os testes não usam microfone, câmera, rede nem chave da API. Detalhes em
   erro e a pergunta volta ao rascunho; use 60 ou mais se isso for frequente.
 - **Primeira execução:** o Whisper é baixado da internet. Até terminar, o
   botão de voz mostra "Preparando a voz…"; texto e foto funcionam.
-- **Fotos só da webcam:** não há como anexar arquivos.
+- **Fotos só da câmera:** não há como anexar arquivos.
 - **Validação no Pi:** a interface foi testada num PC (GNOME, Wayland e
   XWayland) e nos testes automáticos (offscreen). Ainda falta validar no Pi
   real: o PySide6 do pip no aarch64, a tela de toque e o teclado da tela no

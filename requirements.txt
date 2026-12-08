@@ -21,6 +21,7 @@ numpy>=1.24.0
 
 # Câmera (fotos da webcam). Headless: sem GUI própria, não conflita com o Qt.
 # No Pi OS também serve: sudo apt install python3-opencv
+# Câmera CSI do Pi: Picamera2 vem do apt (python3-picamera2), não do pip; ver install.sh.
 opencv-python-headless>=4.8.0
 
 # Treinar reconhecedor: MobileNetV2 em ONNX (também vem com o faster-whisper)

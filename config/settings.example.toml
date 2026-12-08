@@ -83,8 +83,10 @@ download_local_llm = true
 
 [camera]
 enabled = true
-# Índice do V4L2 (0 = /dev/video0) ou caminho. Em muitas webcams /dev/video1 é
-# só metadados: ache o nó certo com   python -m vision.camera --list
+# Câmera CSI do Pi (Camera Module) é detectada sozinha e tem prioridade; aí device
+# é ignorado. device vale só para webcam USB: índice do V4L2 (0 = /dev/video0) ou
+# caminho. Em muitas webcams /dev/video1 é só metadados: ache o nó certo com
+#   python -m vision.camera --list
 device = 0
 width = 1280
 height = 720
